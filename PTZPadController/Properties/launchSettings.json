@@ -1,0 +1,11 @@
+{
+  "profiles": {
+    "PTZPadController (Studio)": {
+      "commandName": "Project"
+    },
+    "PTZPadController (Simulation)": {
+      "commandName": "Project",
+      "commandLineArgs": "--simulation"
+    }
+  }
+}

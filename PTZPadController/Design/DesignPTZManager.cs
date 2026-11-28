@@ -64,7 +64,7 @@ namespace PTZPadController.Design
             throw new NotImplementedException();
         }
 
-        public void InitSeetings(ConfigurationModel cfg)
+        public void InitSeetings(ConfigurationModel cfg, string configurationFile = "Configuration.json")
         {
         }
 
