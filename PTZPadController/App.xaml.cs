@@ -18,6 +18,15 @@ namespace PTZPadController
         static App()
         {
             //DispatcherHelper.Initialize();
+
+            // Make sure a crash always leaves its exception in the log.
+            AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+            {
+                PTZLogger.Log.Fatal(e.ExceptionObject as Exception, "Unhandled exception (terminating: {0})", e.IsTerminating);
+                PTZLogger.Shutdown();
+            };
+            TaskScheduler.UnobservedTaskException += (s, e) =>
+                PTZLogger.Log.Error(e.Exception, "Unobserved task exception");
         }
 
         static public Window Win;
