@@ -19,6 +19,8 @@ using Microsoft.Xaml.Behaviors;
 using PTZPadController.BusinessLayer;
 using PTZPadController.DataAccessLayer;
 using PTZPadController.PresentationLayer;
+using PTZPadController.PresentationLayer.Simulation;
+using PTZPadController.Simulation;
 
 namespace PTZPadController
 {
@@ -37,6 +39,16 @@ namespace PTZPadController
             InitializeComponent();
             App.Win = this;
 
+            if (StartupOptions.Current.IsSimulation)
+            {
+                Title += " - SIMULATION";
+                SimulationBanner.Visibility = Visibility.Visible;
+            }
+        }
+
+        private void ShowSimulator_Click(object sender, RoutedEventArgs e)
+        {
+            SimulationHost.ShowWindow();
         }
 
         private void SaveWindowsPosition()

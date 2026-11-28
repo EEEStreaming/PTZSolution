@@ -1,0 +1,334 @@
+<Window x:Class="PTZPadController.PresentationLayer.Simulation.SimulatorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sim="clr-namespace:PTZPadController.PresentationLayer.Simulation"
+        xmlns:svm="clr-namespace:PTZPadController.ViewModel.Simulation"
+        xmlns:core="clr-namespace:PTZPadController.Simulation"
+        Title="Studio virtuel - PTZ Pad Controller (simulation)"
+        Width="1400" Height="780" MinWidth="900" MinHeight="500"
+        Background="#FF14171C" Foreground="#FFE4E7EB" FontFamily="Segoe UI">
+    <Window.Resources>
+        <SolidColorBrush x:Key="PanelBrush" Color="#FF1D2128"/>
+        <SolidColorBrush x:Key="BorderBrush" Color="#FF333944"/>
+        <SolidColorBrush x:Key="ProgramBrush" Color="#FFE53E3E"/>
+        <SolidColorBrush x:Key="PreviewBrush" Color="#FF3EC85A"/>
+        <SolidColorBrush x:Key="MutedBrush" Color="#FF8A93A0"/>
+        <sim:BoolToVisibilityConverter x:Key="BoolToVisibility"/>
+        <sim:BoolToVisibilityConverter x:Key="InverseBoolToVisibility" Inverse="True"/>
+
+        <Style TargetType="GroupBox">
+            <Setter Property="Foreground" Value="#FFE4E7EB"/>
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+            <Setter Property="Background" Value="{StaticResource PanelBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+            <Setter Property="Padding" Value="6"/>
+        </Style>
+
+        <Style x:Key="SmallButton" TargetType="ButtonBase">
+            <Setter Property="Margin" Value="2"/>
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="MinWidth" Value="34"/>
+        </Style>
+
+        <!-- Overlay label on top of an image -->
+        <Style x:Key="ImageLabel" TargetType="Border">
+            <Setter Property="Background" Value="#B0000000"/>
+            <Setter Property="Padding" Value="8,3"/>
+            <Setter Property="CornerRadius" Value="3"/>
+            <Setter Property="Margin" Value="8"/>
+        </Style>
+
+        <!-- Tile of a virtual camera in the multiview -->
+        <DataTemplate x:Key="CameraTileTemplate" DataType="{x:Type svm:SimulatorCameraViewModel}">
+            <Viewbox Stretch="Uniform" Margin="4" VerticalAlignment="Top">
+            <Border BorderThickness="6">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Tally}" Value="{x:Static svm:TallyLamp.Red}">
+                                <Setter Property="BorderBrush" Value="{StaticResource ProgramBrush}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Tally}" Value="{x:Static svm:TallyLamp.Green}">
+                                <Setter Property="BorderBrush" Value="{StaticResource PreviewBrush}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                    <Grid Width="640" Height="360">
+                        <sim:VirtualCameraView Camera="{Binding Camera}"/>
+                        <Border Style="{StaticResource ImageLabel}" HorizontalAlignment="Left" VerticalAlignment="Top">
+                            <TextBlock FontSize="26" FontWeight="SemiBold" Foreground="White">
+                                <Run Text="{Binding Number, Mode=OneWay}"/>
+                                <Run Text="·"/>
+                                <Run Text="{Binding Name, Mode=OneWay}"/>
+                            </TextBlock>
+                        </Border>
+                        <Border Style="{StaticResource ImageLabel}" HorizontalAlignment="Right" VerticalAlignment="Top" ToolTip="Lampe tally de la caméra (commandée par l'application)">
+                            <Ellipse Width="26" Height="26" Stroke="White" StrokeThickness="2">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="#FF333333"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Tally}" Value="{x:Static svm:TallyLamp.Red}">
+                                                <Setter Property="Fill" Value="{StaticResource ProgramBrush}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Tally}" Value="{x:Static svm:TallyLamp.Green}">
+                                                <Setter Property="Fill" Value="{StaticResource PreviewBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                        </Border>
+                        <Border Style="{StaticResource ImageLabel}" HorizontalAlignment="Left" VerticalAlignment="Bottom">
+                            <StackPanel>
+                                <TextBlock FontSize="20" FontFamily="Consolas" Foreground="White" Text="{Binding Position}"/>
+                                <TextBlock FontSize="20" FontFamily="Consolas" Foreground="#FFD0D4DA" Text="{Binding Focus}"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Background="#C0000000" Visibility="{Binding CablePlugged, Converter={StaticResource InverseBoolToVisibility}}">
+                            <TextBlock Text="CÂBLE DÉBRANCHÉ" FontSize="40" FontWeight="Bold" Foreground="#FFFF6060"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
+            </Border>
+            </Viewbox>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid Margin="8">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="330"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Multiview, scaled as a whole so that every image keeps its 16:9 ratio -->
+        <DockPanel Grid.Column="0">
+            <TextBlock DockPanel.Dock="Bottom" Margin="6,4" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                       Text="Pilotez les caméras depuis la fenêtre principale (boutons ou gamepad). Les images, les lampes tally et les positions ci-dessus reflètent exactement les commandes reçues par les caméras virtuelles et la fausse ATEM."/>
+            <Viewbox Stretch="Uniform" VerticalAlignment="Top">
+            <StackPanel Width="1320">
+            <UniformGrid Rows="1" Columns="2">
+                <!-- Preview -->
+                <Viewbox Stretch="Uniform" Margin="4">
+                    <Border BorderThickness="6" BorderBrush="{StaticResource PreviewBrush}">
+                        <Grid Width="640" Height="360">
+                            <sim:VirtualCameraView Camera="{Binding PreviewCamera}" NoSignalText="{Binding PreviewLabel}"/>
+                            <Border Style="{StaticResource ImageLabel}" HorizontalAlignment="Left" VerticalAlignment="Bottom">
+                                <TextBlock FontSize="24" FontWeight="SemiBold" Foreground="White">
+                                    <Run Text="PREVIEW" Foreground="{StaticResource PreviewBrush}"/>
+                                    <Run Text="{Binding PreviewLabel, Mode=OneWay}"/>
+                                </TextBlock>
+                            </Border>
+                        </Grid>
+                    </Border>
+                </Viewbox>
+
+                <!-- Program, with the image of the next source fading in during a mix -->
+                <Viewbox Stretch="Uniform" Margin="4">
+                    <Border BorderThickness="6" BorderBrush="{StaticResource ProgramBrush}">
+                        <Grid Width="640" Height="360">
+                            <sim:VirtualCameraView Camera="{Binding ProgramCamera}" NoSignalText="{Binding ProgramLabel}"/>
+                            <sim:VirtualCameraView Camera="{Binding TransitionCamera}" NoSignalText="{Binding TransitionLabel}"
+                                                   Opacity="{Binding TransitionPosition}"
+                                                   Visibility="{Binding InTransition, Converter={StaticResource BoolToVisibility}}"/>
+                            <Border Style="{StaticResource ImageLabel}" HorizontalAlignment="Left" VerticalAlignment="Bottom">
+                                <TextBlock FontSize="24" FontWeight="SemiBold" Foreground="White">
+                                    <Run Text="PROGRAM" Foreground="{StaticResource ProgramBrush}"/>
+                                    <Run Text="{Binding ProgramLabel, Mode=OneWay}"/>
+                                </TextBlock>
+                            </Border>
+                            <Border Style="{StaticResource ImageLabel}" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                    Visibility="{Binding InTransition, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock FontSize="24" FontWeight="SemiBold" Foreground="#FFF0C030" Text="MIX"/>
+                            </Border>
+                        </Grid>
+                    </Border>
+                </Viewbox>
+            </UniformGrid>
+
+            <!-- Camera tiles -->
+            <ItemsControl ItemsSource="{Binding Cameras}" ItemTemplate="{StaticResource CameraTileTemplate}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Rows="1"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+            </StackPanel>
+            </Viewbox>
+        </DockPanel>
+
+        <!-- Side panel -->
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="8,0,0,0">
+            <StackPanel>
+                <GroupBox>
+                    <GroupBox.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="ATEM Mini Pro (virtuelle)" FontWeight="SemiBold"/>
+                            <Ellipse Width="10" Height="10" Margin="8,0,0,0" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="#FF666666"/>
+                                        <Setter Property="ToolTip" Value="Non connectée à l'application"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SwitcherConnected}" Value="True">
+                                                <Setter Property="Fill" Value="{StaticResource PreviewBrush}"/>
+                                                <Setter Property="ToolTip" Value="Connectée à l'application"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                        </StackPanel>
+                    </GroupBox.Header>
+                    <StackPanel>
+                        <TextBlock Text="Program" Foreground="{StaticResource MutedBrush}" Margin="2,0,0,2"/>
+                        <ItemsControl ItemsSource="{Binding Inputs}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Rows="1"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type svm:SimulatorInputViewModel}">
+                                    <Button Command="{Binding ProgramCommand}" Content="{Binding Number}" ToolTip="{Binding Name}"
+                                            Height="34" Margin="2" FontWeight="Bold">
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsProgram}" Value="True">
+                                                        <Setter Property="Background" Value="{StaticResource ProgramBrush}"/>
+                                                        <Setter Property="Foreground" Value="White"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="Preview" Foreground="{StaticResource MutedBrush}" Margin="2,6,0,2"/>
+                        <ItemsControl ItemsSource="{Binding Inputs}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Rows="1"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type svm:SimulatorInputViewModel}">
+                                    <Button Command="{Binding PreviewCommand}" Content="{Binding Number}" ToolTip="{Binding Name}"
+                                            Height="34" Margin="2" FontWeight="Bold">
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsPreview}" Value="True">
+                                                        <Setter Property="Background" Value="{StaticResource PreviewBrush}"/>
+                                                        <Setter Property="Foreground" Value="White"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <UniformGrid Rows="1" Margin="0,8,0,0">
+                            <Button Content="CUT" Command="{Binding CutCommand}" Height="34" Margin="2" FontWeight="Bold"/>
+                            <Button Content="AUTO" Command="{Binding AutoCommand}" Height="34" Margin="2" FontWeight="Bold"/>
+                        </UniformGrid>
+                        <ProgressBar Height="6" Margin="2,6,2,0" Minimum="0" Maximum="1" Value="{Binding TransitionPosition, Mode=OneWay}"
+                                     Foreground="#FFF0C030" Background="#FF2A2F38" BorderThickness="0"/>
+                        <TextBlock Margin="2,6,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="11"
+                                   Text="Ces boutons simulent un opérateur qui appuie directement sur l'ATEM : l'application doit suivre."/>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="Plan du studio">
+                    <sim:StudioPlanView x:Name="PlanView" Height="300"/>
+                </GroupBox>
+
+                <GroupBox Header="Caméras virtuelles (interface web)">
+                    <ItemsControl ItemsSource="{Binding Cameras}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type svm:SimulatorCameraViewModel}">
+                                <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,4,0,6">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <CheckBox DockPanel.Dock="Right" Content="Câble réseau" Foreground="#FFE4E7EB" VerticalAlignment="Center"
+                                                      IsChecked="{Binding CablePlugged}"
+                                                      ToolTip="Décocher pour simuler une caméra débranchée : l'application doit se reconnecter seule quand elle est rebranchée."/>
+                                            <TextBlock FontWeight="SemiBold">
+                                                <Run Text="{Binding Number, Mode=OneWay}"/>
+                                                <Run Text="·"/>
+                                                <Run Text="{Binding Name, Mode=OneWay}"/>
+                                            </TextBlock>
+                                        </DockPanel>
+                                        <TextBlock FontSize="11" Foreground="{StaticResource MutedBrush}">
+                                            <Run Text="{Binding Endpoint, Mode=OneWay}"/>
+                                            <Run>
+                                                <Run.Style>
+                                                    <Style TargetType="Run">
+                                                        <Setter Property="Text" Value="· application déconnectée"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding ClientConnected}" Value="True">
+                                                                <Setter Property="Text" Value="· application connectée"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Run.Style>
+                                            </Run>
+                                        </TextBlock>
+                                        <WrapPanel Margin="0,4,0,0">
+                                            <TextBlock Text="Focus" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{StaticResource MutedBrush}"/>
+                                            <Button Content="AF" Command="{Binding FocusAutoCommand}" ToolTip="Auto focus">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource SmallButton}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding FocusMode}" Value="{x:Static core:VirtualFocusMode.Auto}">
+                                                                <Setter Property="FontWeight" Value="Bold"/>
+                                                                <Setter Property="Background" Value="#FF8CD99C"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                            <Button Content="MF" Command="{Binding FocusManualCommand}" ToolTip="Focus manuel">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource SmallButton}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding FocusMode}" Value="{x:Static core:VirtualFocusMode.Manual}">
+                                                                <Setter Property="FontWeight" Value="Bold"/>
+                                                                <Setter Property="Background" Value="#FF8CD99C"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                            <Button Content="1-push" Command="{Binding FocusOnePushCommand}" ToolTip="Mode one push">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource SmallButton}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding FocusMode}" Value="{x:Static core:VirtualFocusMode.OnePush}">
+                                                                <Setter Property="FontWeight" Value="Bold"/>
+                                                                <Setter Property="Background" Value="#FF8CD99C"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                            <Button Content="Push" Command="{Binding FocusTriggerCommand}" Style="{StaticResource SmallButton}" ToolTip="Déclencher la mise au point one push"/>
+                                            <RepeatButton Content="Près" Command="{Binding FocusNearCommand}" Style="{StaticResource SmallButton}" Interval="40" Delay="250" ToolTip="Mise au point plus proche (passe en MF)"/>
+                                            <RepeatButton Content="Loin" Command="{Binding FocusFarCommand}" Style="{StaticResource SmallButton}" Interval="40" Delay="250" ToolTip="Mise au point plus loin (passe en MF)"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </GroupBox>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>

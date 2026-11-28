@@ -16,7 +16,7 @@
     </Window.Resources>
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="0"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="10*"/>
             <RowDefinition Height="40*"/>
@@ -25,8 +25,14 @@
             <RowDefinition Height="0*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <UniformGrid Grid.Row="0" HorizontalAlignment="Left">
-        </UniformGrid>
+        <!-- Simulation mode banner: collapsed (zero height) in studio mode -->
+        <Border x:Name="SimulationBanner" Grid.Row="0" Visibility="Collapsed" Background="#FFE07B00" Padding="8,4">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Studio virtuel" Padding="8,2" Click="ShowSimulator_Click"/>
+                <TextBlock VerticalAlignment="Center" Foreground="White" FontWeight="Bold" TextWrapping="Wrap"
+                           Text="SIMULATION - ATEM et caméras virtuelles"/>
+            </DockPanel>
+        </Border>
         <GroupBox Header="Devices" Grid.Row="1" Grid.IsSharedSizeScope="True">
             <UniformGrid Rows="1">
 

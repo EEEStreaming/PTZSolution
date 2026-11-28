@@ -50,7 +50,8 @@ namespace PTZPadController.BusinessLayer
 
         void SetSwitcherHandler(ISwitcherHandler atemHandler);
 
-        void InitSeetings(ConfigurationModel cfg);
+        /// <param name="configurationFile">File where the configuration changes (preset icons, window positions) are saved.</param>
+        void InitSeetings(ConfigurationModel cfg, string configurationFile = "Configuration.json");
         void SendSwitcherTransition(TransitionEnum transition);
         void SetSwitcherPreview(string cameraName);
         void NextSwitcherPreview();

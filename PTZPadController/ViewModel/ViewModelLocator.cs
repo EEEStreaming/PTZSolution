@@ -18,6 +18,9 @@ using PTZPadController.BusinessLayer;
 using PTZPadController.DataAccessLayer;
 using PTZPadController.Design;
 using PTZPadController.PresentationLayer;
+using PTZPadController.PresentationLayer.Simulation;
+using PTZPadController.Simulation;
+using System.Linq;
 
 namespace PTZPadController.ViewModel
 {
@@ -68,28 +71,43 @@ namespace PTZPadController.ViewModel
         /// <summary>
         /// Initialize the whole system
         /// </summary>
-        internal void Initialize()
+        /// <param name="options">Studio mode (default) or simulation mode (virtual studio, see README).</param>
+        internal void Initialize(StartupOptions options)
         {
             //Load configuration
-            var cfg = ConfigurationFileParser.LoadConfigurationFile("Configuration.json");
+            options.EnsureConfigurationFile();
+            var cfg = ConfigurationFileParser.LoadConfigurationFile(options.ConfigurationFile);
 
             var ptzManager = SimpleIoc.Default.GetInstance<IPTZManager>();
 
-            ptzManager.InitSeetings(cfg);
+            ptzManager.InitSeetings(cfg, options.ConfigurationFile);
+
+            // Simulation only: virtual cameras and fake ATEM replace the studio devices.
+            VirtualStudio studio = null;
+            if (options.IsSimulation)
+            {
+                studio = VirtualStudio.Start(cfg.Cameras.Select(c => c.CameraName).ToList(), new CameraPresetStore(options.SimulationPresetsPath));
+                SimulationHost.Start(studio);
+            }
 
             //Create and connect connection to ATEM
             var atemHandler = new AtemSwitcherHandler();
-            var atemParser = new AtemSwitcherParser(cfg.AtemHost);
+            ISwitcherParser atemParser = studio != null ? studio.Switcher : new AtemSwitcherParser(cfg.AtemHost);
             atemHandler.Initialize(atemParser);
             ptzManager.SetSwitcherHandler(atemHandler);
 
             //Create How many Camera
-            foreach (var camcfg in cfg.Cameras)
+            for (int i = 0; i < cfg.Cameras.Count; i++)
             {
+                var camcfg = cfg.Cameras[i];
+                // In simulation the production socket connects to the virtual camera listening on the loopback.
+                string host = studio != null ? studio.Rigs[i].Server.Host : camcfg.CameraHost;
+                int port = studio != null ? studio.Rigs[i].Server.Port : camcfg.CameraPort;
+
                 var cam = new CameraHandler();
                 var camParser = new CameraPTC140Parser();
                 var socket = new SocketAutoConnectParser();
-                socket.Initialize(camcfg.CameraName, camcfg.CameraHost, camcfg.CameraPort, camParser);
+                socket.Initialize(camcfg.CameraName, host, port, camParser);
                 camParser.Initialize(socket);
                 cam.Initialize(camParser);
                 ptzManager.AddCameraHandler(cam);

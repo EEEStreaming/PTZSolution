@@ -31,6 +31,7 @@ namespace PTZPadController.BusinessLayer
         private bool m_UseTallyGreen;
         private bool m_Initialized;
         private ConfigurationModel m_Configuration;
+        private string m_ConfigurationFile = "Configuration.json";
         private bool m_IsStarted;
         private IGamePadHandler m_PadHandler;
 
@@ -131,13 +132,14 @@ namespace PTZPadController.BusinessLayer
 
         #region Methods for the Initialization
 
-        public void InitSeetings(ConfigurationModel cfg)
+        public void InitSeetings(ConfigurationModel cfg, string configurationFile = "Configuration.json")
         {
             if (!m_IsStarted)
             {
                 m_UseTallyGreen = cfg.UseTallyGreen;
                 m_Initialized = true;
                 m_Configuration = cfg;
+                m_ConfigurationFile = configurationFile;
 
                 m_CameraNameList = new List<string>();
 
@@ -244,7 +246,7 @@ namespace PTZPadController.BusinessLayer
                     if (prestcfg != null)
                     {
                         prestcfg.IconKey = obj.PresetIcon.Key;
-                        ConfigurationFileParser.SaveConfiguration(m_Configuration, "Configuration.json");
+                        ConfigurationFileParser.SaveConfiguration(m_Configuration, m_ConfigurationFile);
                     }
                 }
             }
@@ -258,7 +260,7 @@ namespace PTZPadController.BusinessLayer
                 if (camcfg != null)
                 {
                     camcfg.FocusMode = focusMode;
-                    ConfigurationFileParser.SaveConfiguration(m_Configuration, "Configuration.json");
+                    ConfigurationFileParser.SaveConfiguration(m_Configuration, m_ConfigurationFile);
                 }
             }
         }
@@ -291,7 +293,7 @@ namespace PTZPadController.BusinessLayer
             {
                 m_Configuration.WindowsPosition.Add(winClassName, winPos);
             }
-            ConfigurationFileParser.SaveConfiguration(m_Configuration, "Configuration.json");
+            ConfigurationFileParser.SaveConfiguration(m_Configuration, m_ConfigurationFile);
         }
 
         public WindowPositionModel LoadWindowPosition(Window window)
