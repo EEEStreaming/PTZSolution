@@ -26,3 +26,36 @@ cd [your PTZPadController folder]
 regsvr32 BMDSwitcherAPI.dll
 regsvr32 BMDSwitcherAPI64.dll
 ```
+
+## Simulation mode (development without the studio)
+The application can run against a virtual studio: no ATEM, no network camera and no gamepad needed.
+Started normally (no argument), the application stays in **studio mode**, exactly as before.
+
+Start the simulation with one of:
+- Visual Studio: choose the launch profile **PTZPadController (Simulation)**.
+- Command line: `PTZPadController.exe --simulation` (aliases `--sim`, `--dev`), or `dotnet run --project PTZPadController -- --simulation`.
+- Environment variable `PTZPAD_SIMULATION=1`.
+
+`--studio` always forces the studio mode. In simulation the main window shows an orange **SIMULATION** banner.
+
+What is simulated:
+- **A 3D studio** (stage, speaker, band, projection screen, audience) filmed by one virtual camera per configured camera,
+  placed side by side at the same height: camera 1 on the left, camera 2 in the middle, camera 3 on the right.
+- **Virtual PTZ cameras** (pan, tilt, 20x zoom, focus, memories, tally lamps). The application uses its production camera
+  chain (`CameraHandler` → `CameraPTC140Parser` → `SocketAutoConnectParser`); only the host/port change, to a VISCA endpoint
+  listening on `127.0.0.1`. Every byte sent by the parser is decoded as a real camera would.
+- **A fake ATEM Mini Pro** (4 inputs) replacing the Blackmagic SDK: preview/program, CUT, AUTO (1 s mix), and the same notifications
+  as the real switcher, so tallies and the camera selection behave as in production.
+
+The **Studio virtuel** window shows the PREVIEW and PROGRAM outputs, the image of every camera with its tally lamp and position,
+a virtual ATEM panel (to act as an operator pressing the switcher buttons), a plan of the studio, and per camera the focus settings
+(AF / MF / one push, like the camera web interface) and a **network cable** checkbox to test disconnection and automatic reconnection.
+Closing it only hides it: the **Studio virtuel** button of the banner shows it again.
+
+Notes:
+- The simulation uses its own files, the studio configuration is never modified: `Configuration.Simulation.json`
+  (created from `Configuration.json` on first run, then used for preset icons and window positions) and `Simulation.CameraPresets.json`
+  (memories of the virtual cameras).
+- The PTC-140 parser does not send focus commands any more (focus is set in the cameras), so the virtual cameras start in auto focus.
+  The focus can be changed in the simulator window; the VISCA focus commands are decoded if they are sent again.
+- Everything can be driven with the buttons of the main window; a gamepad, if connected, works as in the studio.
