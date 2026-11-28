@@ -48,7 +48,7 @@
     <PackageReference Include="Microsoft.Xaml.Behaviors.Wpf" Version="1.1.19" />
     <PackageReference Include="MvvmLightStd10" Version="5.4.1.2" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
-    <PackageReference Include="NLog.Config" Version="4.7.5" />
+    <PackageReference Include="NLog" Version="4.7.15" />
   </ItemGroup>
 
   <ItemGroup>
@@ -80,8 +80,12 @@
     <Folder Include="Images\Icons\48\" />
   </ItemGroup>
 
-  <Target Name="PostBuild" AfterTargets="PostBuildEvent">
-    <Exec Command="del &quot;$(TargetDir)PresetIcons\*.*&quot; /Q/F&#xD;&#xA;xcopy &quot;$(MSBuildProjectDirectory)\..\_Imports\PresetIcons\*.png&quot; &quot;$(TargetDir)PresetIcons\*.*&quot; /Y" />
-  </Target>
+  <!-- Preset icons, copied to the build output and to the publish folder. -->
+  <ItemGroup>
+    <None Include="..\_Imports\PresetIcons\*.png" Link="PresetIcons\%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
 
 </Project>
