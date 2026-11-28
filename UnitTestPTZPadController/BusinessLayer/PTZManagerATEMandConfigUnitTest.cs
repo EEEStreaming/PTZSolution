@@ -1,4 +1,5 @@
 ﻿using GalaSoft.MvvmLight.Ioc;
+using NSubstitute;
 using NUnit.Framework;
 using PTZPadController.BusinessLayer;
 using PTZPadController.DataAccessLayer;
@@ -65,6 +66,7 @@ namespace UnitTestPTZPadController.BusinessLayer
 
             //initialize Program and Preview
             manager.SetSwitcherHandler(atem);
+            manager.AddGamePad(Substitute.For<IGamePadHandler>());
 
 
             //startup

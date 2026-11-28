@@ -63,6 +63,7 @@ namespace UnitTestPTZPadController.BusinessLayer
 
             //initialize Program and Preview
             manager.SetSwitcherHandler(atem);
+            manager.AddGamePad(Substitute.For<IGamePadHandler>());
 
 
             //startup
