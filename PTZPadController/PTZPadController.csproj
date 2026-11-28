@@ -1,8 +1,8 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>netcoreapp3.1</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>Remote Control-WF.ico</ApplicationIcon>
     <SignAssembly>true</SignAssembly>
@@ -47,7 +47,7 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="5.0.0" />
     <PackageReference Include="Microsoft.Xaml.Behaviors.Wpf" Version="1.1.19" />
     <PackageReference Include="MvvmLightStd10" Version="5.4.1.2" />
-    <PackageReference Include="Newtonsoft.Json" Version="12.0.3" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageReference Include="NLog.Config" Version="4.7.5" />
   </ItemGroup>
 
@@ -81,7 +81,7 @@
   </ItemGroup>
 
   <Target Name="PostBuild" AfterTargets="PostBuildEvent">
-    <Exec Command="del $(TargetDir)PresetIcons\*.* /Q/F&#xD;&#xA;xcopy $(SolutionDir)_Imports\PresetIcons\*.png $(TargetDir)PresetIcons\*.* /Y" />
+    <Exec Command="del &quot;$(TargetDir)PresetIcons\*.*&quot; /Q/F&#xD;&#xA;xcopy &quot;$(MSBuildProjectDirectory)\..\_Imports\PresetIcons\*.png&quot; &quot;$(TargetDir)PresetIcons\*.*&quot; /Y" />
   </Target>
 
 </Project>

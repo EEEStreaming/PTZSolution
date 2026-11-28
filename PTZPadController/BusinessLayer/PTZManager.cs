@@ -412,6 +412,11 @@ namespace PTZPadController.BusinessLayer
 
             List<Task> tasks = new List<Task>();
             Task t;
+            // A camera may finish connecting before or after the ATEM reports Program/Preview.
+            // The lock and flag make sure a late camera gets the LED of its role instead of
+            // switching off a tally the ATEM block has already set.
+            var tallyLock = new object();
+            bool atemTallySet = false;
             //Connect cameras
             foreach (var cam in m_CameraList)
             {
@@ -419,7 +424,15 @@ namespace PTZPadController.BusinessLayer
                 {
                     if (cam.WaitForConnection())
                     {
-                        cam.Tally(false, false);
+                        lock (tallyLock)
+                        {
+                            if (atemTallySet && cam == CameraProgram)
+                                cam.Tally(true, false);
+                            else if (atemTallySet && cam == CameraPreview)
+                                cam.Tally(false, m_UseTallyGreen);
+                            else
+                                cam.Tally(false, false);
+                        }
                     }
                 });
                 tasks.Add(t);
@@ -440,13 +453,19 @@ namespace PTZPadController.BusinessLayer
 
             if (m_AtemHandler.WaitForConnection())
             {
-                
                 var programName = m_AtemHandler.GetCameraProgramName();
                 var previewName = m_AtemHandler.GetCameraPreviewName();
-                CameraProgram = m_CameraList.FirstOrDefault(x => x.CameraName == programName);
+                lock (tallyLock)
+                {
+                    CameraProgram = m_CameraList.FirstOrDefault(x => x.CameraName == programName);
+                    CameraProgram?.Tally(true, false);
+                    CameraPreview = m_CameraList.FirstOrDefault(x => x.CameraName == previewName);
+                    CameraPreview?.Tally(false, m_UseTallyGreen);
+                    atemTallySet = true;
+                }
+
                 if (CameraProgram != null)
                 {
-                    CameraProgram.Tally(true, false);
                     args = new CameraStatusMessageArgs
                     {
                         CameraName = programName,
@@ -454,10 +473,8 @@ namespace PTZPadController.BusinessLayer
                     };
                     Messenger.Default.Send(new NotificationMessage<CameraStatusMessageArgs>(args, NotificationSource.CameraStatusChanged));
                 }
-                CameraPreview = m_CameraList.FirstOrDefault(x => x.CameraName == previewName);
                 if (CameraPreview != null)
                 {
-                    CameraPreview.Tally(false, m_UseTallyGreen);
                     args = new CameraStatusMessageArgs
                     {
                         CameraName = previewName,
