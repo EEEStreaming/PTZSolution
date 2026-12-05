@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace UnitTestPTZPadController.Simulation
 {
@@ -23,6 +24,7 @@ namespace UnitTestPTZPadController.Simulation
         private VirtualStudio m_Studio;
         private PTZManager m_Manager;
         private List<SocketAutoConnectParser> m_Sockets;
+        private string m_ConfigurationFile;
 
         [SetUp]
         public void Setup()
@@ -36,7 +38,8 @@ namespace UnitTestPTZPadController.Simulation
 
             m_Studio = VirtualStudio.Start(names, null);
             m_Manager = new PTZManager();
-            m_Manager.InitSeetings(cfg);
+            m_ConfigurationFile = TestConfigurationFile.NewPath();
+            m_Manager.InitSeetings(cfg, m_ConfigurationFile);
             m_Manager.SetSwitcherHandler(new SwitcherHandlerAdapter(m_Studio.Switcher));
 
             m_Sockets = new List<SocketAutoConnectParser>();
@@ -62,6 +65,7 @@ namespace UnitTestPTZPadController.Simulation
             foreach (var socket in m_Sockets)
                 socket.Disconnect();
             m_Studio.Dispose();
+            TestConfigurationFile.Delete(m_ConfigurationFile);
         }
 
         [Test]
@@ -103,6 +107,125 @@ namespace UnitTestPTZPadController.Simulation
             Assert.AreEqual("SIM 2", m_Manager.CameraPreview.CameraName);
             WaitFor(() => Camera(0).TallyRed, "new program camera red");
             WaitFor(() => Camera(1).TallyGreen, "new preview camera green");
+        }
+
+        [TestCase(TransitionEnum.Cut)]
+        [TestCase(TransitionEnum.Mix)]
+        public void TransitionWhileMovingStopsThePreviousPreviewCamera(TransitionEnum transition)
+        {
+            m_Manager.StartUp();
+            WaitFor(() => Camera(1).TallyRed, "initial program tally");
+
+            m_Manager.CameraPanTiltRight(5);
+            m_Manager.CameraZoomTele(5);
+            WaitFor(() => Camera(0).IsMoving, "preview camera moves");
+
+            m_Manager.SendSwitcherTransition(transition);
+            if (transition == TransitionEnum.Mix)
+                m_Studio.Advance(SimulatedSwitcherParser.MixDurationSeconds + 0.1);
+
+            Assert.AreEqual("SIM 1", m_Manager.CameraProgram.CameraName);
+            WaitFor(() => Camera(0).TallyRed, "new program camera red");
+            Thread.Sleep(300);
+            Assert.IsFalse(Camera(0).IsMoving, "the camera that went on air must stop");
+        }
+
+        /// <summary>
+        /// The pad sends its commands on the HID thread while the ATEM changes are handled on another thread.
+        /// A move sent to the old preview camera right after the switch stopped it used to leave it moving on air.
+        /// </summary>
+        [Test]
+        public void JoystickCommandsDuringCutDoNotLeaveTheOnAirCameraMoving()
+        {
+            const int iterations = 10;
+            m_Manager.StartUp();
+            int failures = 0;
+            for (int i = 0; i < iterations; i++)
+            {
+                var before = m_Manager.CameraPreview;
+                int idx = m_Manager.Cameras.IndexOf(before);
+                m_Manager.CameraPanTiltRight(5);
+                WaitFor(() => Camera(idx).IsMoving, "moving");
+                bool run = true;
+                var t = new Thread(() =>
+                {
+                    short s = 0;
+                    while (Volatile.Read(ref run))
+                    {
+                        // joystick noise: sensitivity + small zone changes, like the HID thread
+                        m_Manager.CameraSensitivity = (short)(s++ % 5);
+                        m_Manager.CameraPanTiltRight((short)(3 + s % 2));
+                    }
+                });
+                t.Start();
+                Thread.Sleep(5);
+                m_Manager.SendSwitcherTransition(TransitionEnum.Cut);
+                Volatile.Write(ref run, false);
+                t.Join();
+                Thread.Sleep(200);
+                // operator releases the joystick: the stop goes to the new preview
+                m_Manager.CameraPanTiltStop();
+                Thread.Sleep(200);
+                if (Camera(idx).IsMoving)
+                {
+                    failures++;
+                    TestContext.Out.WriteLine($"iteration {i}: {before.CameraName} still moving after the cut");
+                    m_Manager.Cameras[idx].PanTiltStop();
+                    Thread.Sleep(100);
+                }
+            }
+            Assert.AreEqual(0, failures, $"{failures}/{iterations} cuts left the on-air camera moving");
+        }
+
+        [Test]
+        public void LongPressOnAPresetButtonSavesThePreset()
+        {
+            m_Manager.StartUp();
+
+            m_Manager.CameraButtonPresetDown(3);
+            WaitFor(() => m_Studio.Rigs[0].Camera.GetPresets().ContainsKey(3), "preset 3 saved on the preview camera");
+            m_Manager.CameraButtonPresetUp(3);
+
+            Assert.IsFalse(m_Studio.Rigs[1].Camera.GetPresets().ContainsKey(3), "nothing saved on the program camera");
+        }
+
+        [Test]
+        public void ShortPressesRecallThePresetWithoutSavingNorFaulting()
+        {
+            var faults = new List<Exception>();
+            EventHandler<UnobservedTaskExceptionEventArgs> onUnobserved = (s, e) => { lock (faults) faults.Add(e.Exception); };
+            TaskScheduler.UnobservedTaskException += onUnobserved;
+            try
+            {
+                m_Manager.StartUp();
+                var camera = m_Studio.Rigs[0].Camera;
+                camera.SetPreset(2);
+                camera.SetPosition(40, 10, 0.5);
+
+                // A release cancels the pending save: it used to throw from a background task on every recall.
+                for (int i = 0; i < 5; i++)
+                {
+                    m_Manager.CameraButtonPresetDown(2);
+                    Thread.Sleep(30);
+                    m_Manager.CameraButtonPresetUp(2);
+                }
+                WaitFor(() => camera.GetState().IsRecallingPreset || camera.GetState().Pan == 0, "preset 2 recalled");
+
+                m_Manager.CameraButtonPresetDown(5);
+                Thread.Sleep(50);
+                m_Manager.CameraButtonPresetUp(5);
+                Thread.Sleep(PTZManager.PresetSaveDelay + TimeSpan.FromMilliseconds(500));
+                Assert.IsFalse(camera.GetPresets().ContainsKey(5), "a short press must not save the preset");
+
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                lock (faults)
+                    Assert.IsEmpty(faults, "no faulted background task");
+            }
+            finally
+            {
+                TaskScheduler.UnobservedTaskException -= onUnobserved;
+            }
         }
 
         [Test]

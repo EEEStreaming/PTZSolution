@@ -52,7 +52,8 @@ namespace UnitTestPTZPadController.BusinessLayer
 
 
             PTZManager manager = new PTZManager();
-            manager.InitSeetings(cfg);
+            string configurationFile = TestConfigurationFile.NewPath();
+            manager.InitSeetings(cfg, configurationFile);
             MockAtemMissmatchHandler atem = new MockAtemMissmatchHandler();
             atem.Configuration = cfg;
             //Create
@@ -77,6 +78,7 @@ namespace UnitTestPTZPadController.BusinessLayer
 
             SimpleIoc.Default.Unregister<IDisplayMessage>();
             manager.ShutDown();
+            TestConfigurationFile.Delete(configurationFile);
             manager = null;
         }
     }

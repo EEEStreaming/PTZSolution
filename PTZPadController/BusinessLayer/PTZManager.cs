@@ -43,7 +43,11 @@ namespace PTZPadController.BusinessLayer
         private ZoomCommand m_LastZoom;
 
         private short m_CameraSensitivity;
-        
+
+        // Serializes the pad commands (HID thread) and the ATEM source changes (UI thread):
+        // CameraPreview/CameraProgram and the moving state of the cameras must not change in the middle of a command.
+        private readonly object m_CameraLock = new object();
+
 
         public ICameraHandler CameraPreview { get; private set; }
 
@@ -55,9 +59,18 @@ namespace PTZPadController.BusinessLayer
         {
             get => m_CameraSensitivity; set
             {
+                lock (m_CameraLock)
+                    SetCameraSensitivity(value);
+            }
+        }
+
+        private void SetCameraSensitivity(short value)
+        {
+            // While the program camera is controlled, a new sensitivity re-sends the running move at the new speed.
+            {
                 m_CameraSensitivity = value;
 
-                if (CameraPreview == CameraProgram)
+                if (CameraProgram != null && CameraPreview == CameraProgram)
                 {
                     if (CameraProgram.PanTileWorking)
                     {
@@ -226,10 +239,13 @@ namespace PTZPadController.BusinessLayer
         {
             if (m_Initialized && m_AtemHandler != null)
             {
-                if (msg.Notification == NotificationSource.ProgramSourceChanged)
-                    AtemProgramSourceChange(msg.Sender, msg.Content);
-                else if (msg.Notification == NotificationSource.PreviewSourceChanged)
-                    AtemPreviewSourceChange(msg.Sender, msg.Content);
+                lock (m_CameraLock)
+                {
+                    if (msg.Notification == NotificationSource.ProgramSourceChanged)
+                        AtemProgramSourceChange(msg.Sender, msg.Content);
+                    else if (msg.Notification == NotificationSource.PreviewSourceChanged)
+                        AtemPreviewSourceChange(msg.Sender, msg.Content);
+                }
             }
         }
 
@@ -524,270 +540,196 @@ namespace PTZPadController.BusinessLayer
 
 
         public void CameraPanTiltUp(short moveSpeed = IPTZManager.SPEED_MEDIUM)
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                if (CameraPreview == CameraProgram)
-                {
-                    CameraProgram.PanTiltUp(m_CameraSensitivity);
-                } else
-                {
-                    CameraPreview.PanTiltUp(moveSpeed);
-                }
-                m_LastPanTilte = PanTiltCommand.PanTiltUp;
-            }
-        }
+            => PanTiltPreview((cam, speed) => cam.PanTiltUp(speed), moveSpeed, PanTiltCommand.PanTiltUp);
 
         public void CameraPanTiltUpLeft(short moveSpeed = IPTZManager.SPEED_MEDIUM)
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                if (CameraPreview == CameraProgram)
-                {
-                    CameraProgram.PanTiltUpLeft(m_CameraSensitivity);
-                }
-                else
-                {
-                    CameraPreview.PanTiltUpLeft(moveSpeed);
-                }
-                m_LastPanTilte = PanTiltCommand.PanTiltUpLeft;
-            }
-        }
+            => PanTiltPreview((cam, speed) => cam.PanTiltUpLeft(speed), moveSpeed, PanTiltCommand.PanTiltUpLeft);
 
         public void CameraPanTiltUpRight(short moveSpeed = IPTZManager.SPEED_MEDIUM)
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                if (CameraPreview == CameraProgram)
-                {
-                    CameraProgram.PanTiltUpRight(m_CameraSensitivity);
-                }
-                else
-                {
-                    CameraPreview.PanTiltUpRight(moveSpeed);
-                }
-                m_LastPanTilte = PanTiltCommand.PanTiltUpRight;
-            }
-        }
+            => PanTiltPreview((cam, speed) => cam.PanTiltUpRight(speed), moveSpeed, PanTiltCommand.PanTiltUpRight);
 
         public void CameraPanTiltDown(short moveSpeed = IPTZManager.SPEED_MEDIUM)
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                if (CameraPreview == CameraProgram)
-                {
-                    CameraProgram.PanTiltDown(m_CameraSensitivity);
-                }
-                else
-                {
-                    CameraPreview.PanTiltDown(moveSpeed);
-                }
-                m_LastPanTilte = PanTiltCommand.PanTiltDown;
-            }
-        }
+            => PanTiltPreview((cam, speed) => cam.PanTiltDown(speed), moveSpeed, PanTiltCommand.PanTiltDown);
 
         public void CameraPanTiltDownLeft(short moveSpeed = IPTZManager.SPEED_MEDIUM)
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                if (CameraPreview == CameraProgram)
-                {
-                    CameraProgram.PanTiltDownLeft(m_CameraSensitivity);
-                }
-                else
-                {
-                    CameraPreview.PanTiltDownLeft(moveSpeed);
-                }
-                m_LastPanTilte = PanTiltCommand.PanTiltDownLeft;
-            }
-        }
+            => PanTiltPreview((cam, speed) => cam.PanTiltDownLeft(speed), moveSpeed, PanTiltCommand.PanTiltDownLeft);
 
         public void CameraPanTiltDownRight(short moveSpeed = IPTZManager.SPEED_MEDIUM)
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                if (CameraPreview == CameraProgram)
-                {
-                    CameraProgram.PanTiltDownRight(m_CameraSensitivity);
-                }
-                else
-                {
-                    CameraPreview.PanTiltDownRight(moveSpeed);
-                }
-                m_LastPanTilte = PanTiltCommand.PanTiltDownRight;
-            }
-        }
+            => PanTiltPreview((cam, speed) => cam.PanTiltDownRight(speed), moveSpeed, PanTiltCommand.PanTiltDownRight);
 
         public void CameraPanTiltLeft(short moveSpeed = IPTZManager.SPEED_MEDIUM)
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                if (CameraPreview == CameraProgram)
-                {
-                    CameraProgram.PanTiltLeft(m_CameraSensitivity);
-                }
-                else
-                {
-                    CameraPreview.PanTiltLeft(moveSpeed);
-                }
-                m_LastPanTilte = PanTiltCommand.PanTiltLeft;
-            }
-        }
+            => PanTiltPreview((cam, speed) => cam.PanTiltLeft(speed), moveSpeed, PanTiltCommand.PanTiltLeft);
 
         public void CameraPanTiltRight(short moveSpeed = IPTZManager.SPEED_MEDIUM)
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                if (CameraPreview == CameraProgram)
-                {
-                    CameraProgram.PanTiltRight(m_CameraSensitivity);
-                }
-                else
-                {
-                    CameraPreview.PanTiltRight(moveSpeed);
-                }
-                m_LastPanTilte = PanTiltCommand.PanTiltRight;
-            }
-        }
+            => PanTiltPreview((cam, speed) => cam.PanTiltRight(speed), moveSpeed, PanTiltCommand.PanTiltRight);
 
         public void CameraPanTiltStop()
         {
-            if (m_IsStarted && CameraPreview != null)
+            lock (m_CameraLock)
             {
-                CameraPreview.PanTiltStop();
-                m_LastPanTilte = PanTiltCommand.PanTitleStop;
+                var preview = CameraPreview;
+                if (m_IsStarted && preview != null)
+                {
+                    preview.PanTiltStop();
+                    m_LastPanTilte = PanTiltCommand.PanTitleStop;
+                }
             }
         }
 
         public void CameraZoomStop()
         {
-            if (m_IsStarted && CameraPreview != null)
+            lock (m_CameraLock)
             {
-                CameraPreview.ZoomStop();
-                m_LastZoom = ZoomCommand.ZoomStop;
+                var preview = CameraPreview;
+                if (m_IsStarted && preview != null)
+                {
+                    preview.ZoomStop();
+                    m_LastZoom = ZoomCommand.ZoomStop;
+                }
             }
         }
 
         public void CameraZoomWide(short zoomSpeed = IPTZManager.SPEED_MEDIUM)
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                if (CameraPreview == CameraProgram)
-                {
-                    CameraProgram.ZoomWide(m_CameraSensitivity);
-                }
-                else
-                {
-                    CameraPreview.ZoomWide(zoomSpeed);
-                }
-                m_LastZoom = ZoomCommand.ZoomWide;
-            }
-        }
+            => ZoomPreview((cam, speed) => cam.ZoomWide(speed), zoomSpeed, ZoomCommand.ZoomWide);
 
         public void CameraZoomTele(short zoomSpeed = IPTZManager.SPEED_MEDIUM)
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                if (CameraPreview == CameraProgram)
-                {
-                    CameraProgram.ZoomTele(m_CameraSensitivity);
-                }
-                else
-                {
-                    CameraPreview.ZoomTele(zoomSpeed);
-                }
-                m_LastZoom = ZoomCommand.ZoomTele;
+            => ZoomPreview((cam, speed) => cam.ZoomTele(speed), zoomSpeed, ZoomCommand.ZoomTele);
 
+        /// <summary>
+        /// Sends a pan/tilt move to the preview camera (at the sensitivity speed when it is also on air).
+        /// Runs under <see cref="m_CameraLock"/>: the pad thread must not send a move to a camera that an ATEM
+        /// switch, handled on the UI thread, has just stopped. Otherwise that camera keeps moving on air.
+        /// </summary>
+        private void PanTiltPreview(Action<ICameraHandler, short> move, short moveSpeed, PanTiltCommand command)
+        {
+            lock (m_CameraLock)
+            {
+                var preview = CameraPreview;
+                if (m_IsStarted && preview != null)
+                {
+                    move(preview, preview == CameraProgram ? m_CameraSensitivity : moveSpeed);
+                    m_LastPanTilte = command;
+                }
             }
         }
+
+        /// <summary>Same as <see cref="PanTiltPreview"/> for the zoom.</summary>
+        private void ZoomPreview(Action<ICameraHandler, short> zoom, short zoomSpeed, ZoomCommand command)
+        {
+            lock (m_CameraLock)
+            {
+                var preview = CameraPreview;
+                if (m_IsStarted && preview != null)
+                {
+                    zoom(preview, preview == CameraProgram ? m_CameraSensitivity : zoomSpeed);
+                    m_LastZoom = command;
+                }
+            }
+        }
+
+        /// <summary>A preset button held this long saves the preset; released before, it recalls it.</summary>
+        public static readonly TimeSpan PresetSaveDelay = TimeSpan.FromSeconds(2);
 
         public void CameraButtonPresetUp(int preset)
         {
-            if (_PresetStatus == PresetStatusEnum.WaitingForSetPreset)
+            bool recall = false;
+            lock (_PresetState)
             {
-                lock (_PresetState)
+                if (_PresetStatus == PresetStatusEnum.WaitingForSetPreset)
                 {
                     _PresetStatus = PresetStatusEnum.CallPreset;
                     Messenger.Default.Send<PresetStatusEnum>(_PresetStatus);
-                    if (_PresetCancellationToken != null)
-                    {
-                        _PresetCancellationToken.Cancel();
-                        _PresetCancellationToken = null;
-                    }
+                    CancelPendingPresetSave();
+                    recall = true;
                 }
+            }
+
+            if (recall)
+            {
                 CameraCallPreset(preset);
                 PTZLogger.Log.Debug("Preset {0} called", preset);
-
             }
+
             lock (_PresetState)
             {
                 _PresetStatus = PresetStatusEnum.Idle;
                 Messenger.Default.Send<PresetStatusEnum>(_PresetStatus);
             }
-
         }
 
         public void CameraButtonPresetDown(int preset)
         {
-            if (_PresetStatus == PresetStatusEnum.Idle)
+            lock (_PresetState)
             {
-                lock (_PresetState)
+                if (_PresetStatus != PresetStatusEnum.Idle)
                 {
-                    _PresetStatus = PresetStatusEnum.WaitingForSetPreset;
-                    Messenger.Default.Send<PresetStatusEnum>(_PresetStatus);
-
-                }
-                PTZLogger.Log.Debug("Preset {0} button down", preset);
-
-                if (_PresetCancellationToken == null)
-                    _PresetCancellationToken = new CancellationTokenSource();
-                Task.Factory.StartNew(() =>
-                {
-                    _currentWaitingTask = Task.Delay(2000, _PresetCancellationToken.Token).ContinueWith((t) =>
-                    {
-
-                        if (!t.IsCanceled)//!_PresetCancellationToken.IsCancellationRequested)
-                        {
-                            if (_PresetStatus == PresetStatusEnum.WaitingForSetPreset)
-                            {
-                                lock (_PresetState)
-                                {
-                                    _PresetStatus = PresetStatusEnum.SetPreset;
-                                    Messenger.Default.Send<PresetStatusEnum>(_PresetStatus);
-
-                                }
-                                CameraSetPreset(preset);
-                                PTZLogger.Log.Debug("Preset {0} saved", preset);
-                                lock (_PresetState)
-                                {
-                                    _PresetStatus = PresetStatusEnum.PresetSaved;
-                                    Messenger.Default.Send<PresetStatusEnum>(_PresetStatus);
-
-                                }
-                            }
-                        }
-                        else
-                            PTZLogger.Log.Debug("Save Preset {0} was canceled", preset);
-
-                    }, _PresetCancellationToken.Token, TaskContinuationOptions.NotOnCanceled, TaskScheduler.Default);
-
-                    _currentWaitingTask.Wait(3000, _PresetCancellationToken.Token);
-                    _PresetCancellationToken = null;
-                });
-            }
-            else
-            {
-                PTZLogger.Log.Warn("Something was wrong, Preset status {0} mode. Reset the state machine", _PresetStatus);
-                lock (_PresetState)
-                {
+                    PTZLogger.Log.Warn("Something was wrong, Preset status {0} mode. Reset the state machine", _PresetStatus);
                     _PresetStatus = PresetStatusEnum.Idle;
                     // TODO Notify ViewModel
-
-                    if (_PresetCancellationToken != null && !_PresetCancellationToken.IsCancellationRequested)
-                        _PresetCancellationToken.Cancel();
-                    _PresetCancellationToken = null;
+                    CancelPendingPresetSave();
+                    return;
                 }
 
+                _PresetStatus = PresetStatusEnum.WaitingForSetPreset;
+                Messenger.Default.Send<PresetStatusEnum>(_PresetStatus);
+                _PresetCancellationToken = new CancellationTokenSource();
+                _currentWaitingTask = SavePresetAfterLongPressAsync(preset, _PresetCancellationToken);
+            }
+            PTZLogger.Log.Debug("Preset {0} button down", preset);
+        }
+
+        /// <summary>Under <see cref="_PresetState"/>: the button was released (or the state reset) before the save.</summary>
+        private void CancelPendingPresetSave()
+        {
+            _PresetCancellationToken?.Cancel();
+            _PresetCancellationToken = null;
+        }
+
+        /// <summary>
+        /// Saves the preset when the button is still held after <see cref="PresetSaveDelay"/>.
+        /// A short press cancels the delay: that is the normal case, not an error, so it must not throw
+        /// (it used to throw an OperationCanceledException from a background task on every recall).
+        /// Each press gets its own token: a late task never touches the token of the next press.
+        /// </summary>
+        private async Task SavePresetAfterLongPressAsync(int preset, CancellationTokenSource press)
+        {
+            try
+            {
+                await Task.Delay(PresetSaveDelay, press.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                PTZLogger.Log.Debug("Save Preset {0} was canceled", preset);
+                return;
+            }
+
+            lock (_PresetState)
+            {
+                if (_PresetCancellationToken != press || _PresetStatus != PresetStatusEnum.WaitingForSetPreset)
+                    return;
+                _PresetCancellationToken = null;
+                _PresetStatus = PresetStatusEnum.SetPreset;
+                Messenger.Default.Send<PresetStatusEnum>(_PresetStatus);
+            }
+
+            try
+            {
+                CameraSetPreset(preset);
+                PTZLogger.Log.Debug("Preset {0} saved", preset);
+            }
+            catch (Exception ex)
+            {
+                PTZLogger.Log.Error(ex, "Save Preset {0} failed", preset);
+            }
+
+            lock (_PresetState)
+            {
+                // Released while the preset was being saved: the button up has already gone back to Idle.
+                if (_PresetStatus == PresetStatusEnum.SetPreset)
+                {
+                    _PresetStatus = PresetStatusEnum.PresetSaved;
+                    Messenger.Default.Send<PresetStatusEnum>(_PresetStatus);
+                }
             }
         }
 

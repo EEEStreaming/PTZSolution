@@ -1,6 +1,9 @@
 using NSubstitute;
 using NUnit.Framework;
 using PTZPadController.DataAccessLayer;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace UnitTestPTZPadController.DataAccessLayer
 {
@@ -61,6 +64,116 @@ namespace UnitTestPTZPadController.DataAccessLayer
             Assert.AreEqual(t13, 0x34);
 
         }
+
+        [TestCase((short)11, 0x20, 0x2F)]
+        [TestCase((short)50, 0x20, 0x2F)]
+        [TestCase((short)11, 0x30, 0x3F)]
+        [TestCase((short)-1, 0x20, 0x20)]
+        [TestCase((short)-1, 0x30, 0x30)]
+        public void ConvertZoomClampsTheSpeedAndKeepsTheDirection(short zoomSpeed, int add, int expected)
+        {
+            // An unclamped speed overflowed the low nibble: Tele at speed 11 became 0x30, a Wide command.
+            Assert.AreEqual(expected, new CameraPTC140Parser().ConvertZoom(zoomSpeed, (short)add));
+        }
+
+        [TestCase((short)-3, 0x01, 0x01)]
+        [TestCase((short)0, 0x01, 0x01)]
+        [TestCase((short)1, 0x02, 0x02)]
+        [TestCase((short)5, 0x0C, 0x0A)]
+        [TestCase((short)10, 0x18, 0x14)]
+        [TestCase((short)42, 0x18, 0x14)]
+        public void ConvertMoveSpeedStaysInTheViscaRange(short moveSpeed, int expectedPan, int expectedTilt)
+        {
+            // PTC-140: pan 0x01-0x18, tilt 0x01-0x14. A speed of 0x00 is refused by the camera.
+            var camera = new CameraPTC140Parser();
+            Assert.AreEqual(expectedPan, camera.ConvertMoveSpeed(moveSpeed, true));
+            Assert.AreEqual(expectedTilt, camera.ConvertMoveSpeed(moveSpeed, false));
+        }
+
+        private static IEnumerable<TestCaseData> Frames()
+        {
+            TestCaseData Case(string name, Action<CameraPTC140Parser> command, params int[] frame)
+                => new TestCaseData(command, frame.Select(b => (byte)b).ToArray()).SetName("Frame_" + name);
+
+            yield return Case("Tally_red", c => c.Tally(true, false), 0x00, 0x0B, 0x81, 0x01, 0x7E, 0x01, 0x0A, 0x00, 0x02, 0x03, 0xFF);
+            yield return Case("Tally_green", c => c.Tally(false, true), 0x00, 0x0B, 0x81, 0x01, 0x7E, 0x01, 0x0A, 0x00, 0x03, 0x02, 0xFF);
+            yield return Case("Tally_both", c => c.Tally(true, true), 0x00, 0x0B, 0x81, 0x01, 0x7E, 0x01, 0x0A, 0x00, 0x02, 0x03, 0xFF);
+            yield return Case("Tally_off", c => c.Tally(false, false), 0x00, 0x0B, 0x81, 0x01, 0x7E, 0x01, 0x0A, 0x00, 0x03, 0x03, 0xFF);
+            yield return Case("Up", c => c.PanTiltUp(5), 0x00, 0x0B, 0x81, 0x01, 0x06, 0x01, 0x0C, 0x0A, 0x03, 0x01, 0xFF);
+            yield return Case("Down", c => c.PanTiltDown(5), 0x00, 0x0B, 0x81, 0x01, 0x06, 0x01, 0x0C, 0x0A, 0x03, 0x02, 0xFF);
+            yield return Case("Left", c => c.PanTiltLeft(5), 0x00, 0x0B, 0x81, 0x01, 0x06, 0x01, 0x0C, 0x0A, 0x01, 0x03, 0xFF);
+            yield return Case("Right", c => c.PanTiltRight(10), 0x00, 0x0B, 0x81, 0x01, 0x06, 0x01, 0x18, 0x14, 0x02, 0x03, 0xFF);
+            yield return Case("UpLeft", c => c.PanTiltUpLeft(5), 0x00, 0x0B, 0x81, 0x01, 0x06, 0x01, 0x0C, 0x0A, 0x01, 0x01, 0xFF);
+            yield return Case("UpRight", c => c.PanTiltUpRight(5), 0x00, 0x0B, 0x81, 0x01, 0x06, 0x01, 0x0C, 0x0A, 0x02, 0x01, 0xFF);
+            yield return Case("DownLeft", c => c.PanTiltDownLeft(5), 0x00, 0x0B, 0x81, 0x01, 0x06, 0x01, 0x0C, 0x0A, 0x01, 0x02, 0xFF);
+            yield return Case("DownRight", c => c.PanTiltDownRight(15), 0x00, 0x0B, 0x81, 0x01, 0x06, 0x01, 0x18, 0x14, 0x02, 0x02, 0xFF);
+            yield return Case("Right_speed0", c => c.PanTiltRight(0), 0x00, 0x0B, 0x81, 0x01, 0x06, 0x01, 0x01, 0x01, 0x02, 0x03, 0xFF);
+            yield return Case("PanTiltStop", c => c.PanTiltStop(), 0x00, 0x0B, 0x81, 0x01, 0x06, 0x01, 0x01, 0x01, 0x03, 0x03, 0xFF);
+            yield return Case("Home", c => c.PanTiltHome(), 0x00, 0x07, 0x81, 0x01, 0x06, 0x04, 0xFF);
+            yield return Case("ZoomStop", c => c.ZoomStop(), 0x00, 0x08, 0x81, 0x01, 0x04, 0x07, 0x00, 0xFF);
+            yield return Case("ZoomTele", c => c.ZoomTele(), 0x00, 0x08, 0x81, 0x01, 0x04, 0x07, 0x02, 0xFF);
+            yield return Case("ZoomWide", c => c.ZoomWide(), 0x00, 0x08, 0x81, 0x01, 0x04, 0x07, 0x03, 0xFF);
+            yield return Case("ZoomTeleSpeed", c => c.ZoomTele(7), 0x00, 0x08, 0x81, 0x01, 0x04, 0x07, 0x2A, 0xFF);
+            yield return Case("ZoomWideSpeed", c => c.ZoomWide(3), 0x00, 0x08, 0x81, 0x01, 0x04, 0x07, 0x34, 0xFF);
+            yield return Case("MemoryReset", c => c.CameraMemoryReset(3), 0x00, 0x09, 0x81, 0x01, 0x04, 0x3F, 0x00, 0x03, 0xFF);
+            yield return Case("MemorySet", c => c.CameraMemorySet(20), 0x00, 0x09, 0x81, 0x01, 0x04, 0x3F, 0x01, 0x0F, 0xFF);
+            yield return Case("MemoryRecall", c => c.CameraMemoryRecall(-2), 0x00, 0x09, 0x81, 0x01, 0x04, 0x3F, 0x02, 0x00, 0xFF);
+        }
+
+        [TestCaseSource(nameof(Frames))]
+        public void CommandSendsTheExpectedViscaFrame(Action<CameraPTC140Parser> command, byte[] expected)
+        {
+            var socket = new RecordingSocketParser { Connected = true };
+            var camera = new CameraPTC140Parser();
+            camera.Initialize(socket);
+
+            command(camera);
+
+            Assert.AreEqual(1, socket.Sent.Count, "one frame sent");
+            CollectionAssert.AreEqual(expected, socket.Sent[0]);
+        }
+
+        [Test]
+        public void NothingIsSentWhenDisconnected()
+        {
+            var socket = new RecordingSocketParser { Connected = false };
+            var camera = new CameraPTC140Parser();
+            camera.Initialize(socket);
+
+            camera.PanTiltUp(5);
+            camera.ZoomTele(5);
+            camera.Tally(true, false);
+            camera.CameraMemoryRecall(1);
+
+            Assert.IsEmpty(socket.Sent);
+        }
+
+        [TestCase("00-08-90-41-FF-90-51-FF", CameraReplyKind.Ok)]
+        [TestCase("00-05-90-41-FF", CameraReplyKind.Ok)]
+        [TestCase("00-05-90-52-FF", CameraReplyKind.Ok)]
+        [TestCase("00-06-90-60-02-FF", CameraReplyKind.SyntaxError)]
+        [TestCase("00-06-90-60-03-FF", CameraReplyKind.BufferFull)]
+        [TestCase("00-06-90-61-41-FF", CameraReplyKind.NotExecutable)]
+        [TestCase("00-06-90-62-41-FF", CameraReplyKind.NotExecutable)]
+        [TestCase("00-06-90-61-04-FF", CameraReplyKind.Canceled)]
+        [TestCase("00-06-90-50-02-FF", CameraReplyKind.Other)]
+        [TestCase("garbage", CameraReplyKind.Other)]
+        public void ClassifyReplyRecognizesTheViscaErrors(string message, CameraReplyKind expected)
+        {
+            // The error checks compared with "00-08-..." while an error reply is 6 bytes long ("00-06-..."), so they never matched.
+            Assert.AreEqual(expected, CameraPTC140Parser.ClassifyReply(message));
+        }
+    }
+
+    public class RecordingSocketParser : ISocketParser
+    {
+        public List<byte[]> Sent { get; } = new List<byte[]>();
+        public bool Connected { get; set; }
+        public string SocketName { get; set; } = "TEST";
+        public void Connect() => Connected = true;
+        public void Disconnect() => Connected = false;
+        public void Initialize(string name, string host, int port, IClientCallback callback) { }
+        public void SendData(byte[] msg) => Sent.Add(msg);
     }
 
     public class MockISocketParser : ISocketParser
