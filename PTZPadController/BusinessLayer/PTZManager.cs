@@ -43,7 +43,11 @@ namespace PTZPadController.BusinessLayer
         private ZoomCommand m_LastZoom;
 
         private short m_CameraSensitivity;
-        
+
+        // Serializes the pad commands (HID thread) and the ATEM source changes (UI thread):
+        // CameraPreview/CameraProgram and the moving state of the cameras must not change in the middle of a command.
+        private readonly object m_CameraLock = new object();
+
 
         public ICameraHandler CameraPreview { get; private set; }
 
@@ -55,9 +59,18 @@ namespace PTZPadController.BusinessLayer
         {
             get => m_CameraSensitivity; set
             {
+                lock (m_CameraLock)
+                    SetCameraSensitivity(value);
+            }
+        }
+
+        private void SetCameraSensitivity(short value)
+        {
+            // While the program camera is controlled, a new sensitivity re-sends the running move at the new speed.
+            {
                 m_CameraSensitivity = value;
 
-                if (CameraPreview == CameraProgram)
+                if (CameraProgram != null && CameraPreview == CameraProgram)
                 {
                     if (CameraProgram.PanTileWorking)
                     {
@@ -226,10 +239,13 @@ namespace PTZPadController.BusinessLayer
         {
             if (m_Initialized && m_AtemHandler != null)
             {
-                if (msg.Notification == NotificationSource.ProgramSourceChanged)
-                    AtemProgramSourceChange(msg.Sender, msg.Content);
-                else if (msg.Notification == NotificationSource.PreviewSourceChanged)
-                    AtemPreviewSourceChange(msg.Sender, msg.Content);
+                lock (m_CameraLock)
+                {
+                    if (msg.Notification == NotificationSource.ProgramSourceChanged)
+                        AtemProgramSourceChange(msg.Sender, msg.Content);
+                    else if (msg.Notification == NotificationSource.PreviewSourceChanged)
+                        AtemPreviewSourceChange(msg.Sender, msg.Content);
+                }
             }
         }
 
@@ -524,180 +540,90 @@ namespace PTZPadController.BusinessLayer
 
 
         public void CameraPanTiltUp(short moveSpeed = IPTZManager.SPEED_MEDIUM)
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                if (CameraPreview == CameraProgram)
-                {
-                    CameraProgram.PanTiltUp(m_CameraSensitivity);
-                } else
-                {
-                    CameraPreview.PanTiltUp(moveSpeed);
-                }
-                m_LastPanTilte = PanTiltCommand.PanTiltUp;
-            }
-        }
+            => PanTiltPreview((cam, speed) => cam.PanTiltUp(speed), moveSpeed, PanTiltCommand.PanTiltUp);
 
         public void CameraPanTiltUpLeft(short moveSpeed = IPTZManager.SPEED_MEDIUM)
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                if (CameraPreview == CameraProgram)
-                {
-                    CameraProgram.PanTiltUpLeft(m_CameraSensitivity);
-                }
-                else
-                {
-                    CameraPreview.PanTiltUpLeft(moveSpeed);
-                }
-                m_LastPanTilte = PanTiltCommand.PanTiltUpLeft;
-            }
-        }
+            => PanTiltPreview((cam, speed) => cam.PanTiltUpLeft(speed), moveSpeed, PanTiltCommand.PanTiltUpLeft);
 
         public void CameraPanTiltUpRight(short moveSpeed = IPTZManager.SPEED_MEDIUM)
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                if (CameraPreview == CameraProgram)
-                {
-                    CameraProgram.PanTiltUpRight(m_CameraSensitivity);
-                }
-                else
-                {
-                    CameraPreview.PanTiltUpRight(moveSpeed);
-                }
-                m_LastPanTilte = PanTiltCommand.PanTiltUpRight;
-            }
-        }
+            => PanTiltPreview((cam, speed) => cam.PanTiltUpRight(speed), moveSpeed, PanTiltCommand.PanTiltUpRight);
 
         public void CameraPanTiltDown(short moveSpeed = IPTZManager.SPEED_MEDIUM)
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                if (CameraPreview == CameraProgram)
-                {
-                    CameraProgram.PanTiltDown(m_CameraSensitivity);
-                }
-                else
-                {
-                    CameraPreview.PanTiltDown(moveSpeed);
-                }
-                m_LastPanTilte = PanTiltCommand.PanTiltDown;
-            }
-        }
+            => PanTiltPreview((cam, speed) => cam.PanTiltDown(speed), moveSpeed, PanTiltCommand.PanTiltDown);
 
         public void CameraPanTiltDownLeft(short moveSpeed = IPTZManager.SPEED_MEDIUM)
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                if (CameraPreview == CameraProgram)
-                {
-                    CameraProgram.PanTiltDownLeft(m_CameraSensitivity);
-                }
-                else
-                {
-                    CameraPreview.PanTiltDownLeft(moveSpeed);
-                }
-                m_LastPanTilte = PanTiltCommand.PanTiltDownLeft;
-            }
-        }
+            => PanTiltPreview((cam, speed) => cam.PanTiltDownLeft(speed), moveSpeed, PanTiltCommand.PanTiltDownLeft);
 
         public void CameraPanTiltDownRight(short moveSpeed = IPTZManager.SPEED_MEDIUM)
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                if (CameraPreview == CameraProgram)
-                {
-                    CameraProgram.PanTiltDownRight(m_CameraSensitivity);
-                }
-                else
-                {
-                    CameraPreview.PanTiltDownRight(moveSpeed);
-                }
-                m_LastPanTilte = PanTiltCommand.PanTiltDownRight;
-            }
-        }
+            => PanTiltPreview((cam, speed) => cam.PanTiltDownRight(speed), moveSpeed, PanTiltCommand.PanTiltDownRight);
 
         public void CameraPanTiltLeft(short moveSpeed = IPTZManager.SPEED_MEDIUM)
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                if (CameraPreview == CameraProgram)
-                {
-                    CameraProgram.PanTiltLeft(m_CameraSensitivity);
-                }
-                else
-                {
-                    CameraPreview.PanTiltLeft(moveSpeed);
-                }
-                m_LastPanTilte = PanTiltCommand.PanTiltLeft;
-            }
-        }
+            => PanTiltPreview((cam, speed) => cam.PanTiltLeft(speed), moveSpeed, PanTiltCommand.PanTiltLeft);
 
         public void CameraPanTiltRight(short moveSpeed = IPTZManager.SPEED_MEDIUM)
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                if (CameraPreview == CameraProgram)
-                {
-                    CameraProgram.PanTiltRight(m_CameraSensitivity);
-                }
-                else
-                {
-                    CameraPreview.PanTiltRight(moveSpeed);
-                }
-                m_LastPanTilte = PanTiltCommand.PanTiltRight;
-            }
-        }
+            => PanTiltPreview((cam, speed) => cam.PanTiltRight(speed), moveSpeed, PanTiltCommand.PanTiltRight);
 
         public void CameraPanTiltStop()
         {
-            if (m_IsStarted && CameraPreview != null)
+            lock (m_CameraLock)
             {
-                CameraPreview.PanTiltStop();
-                m_LastPanTilte = PanTiltCommand.PanTitleStop;
+                var preview = CameraPreview;
+                if (m_IsStarted && preview != null)
+                {
+                    preview.PanTiltStop();
+                    m_LastPanTilte = PanTiltCommand.PanTitleStop;
+                }
             }
         }
 
         public void CameraZoomStop()
         {
-            if (m_IsStarted && CameraPreview != null)
+            lock (m_CameraLock)
             {
-                CameraPreview.ZoomStop();
-                m_LastZoom = ZoomCommand.ZoomStop;
+                var preview = CameraPreview;
+                if (m_IsStarted && preview != null)
+                {
+                    preview.ZoomStop();
+                    m_LastZoom = ZoomCommand.ZoomStop;
+                }
             }
         }
 
         public void CameraZoomWide(short zoomSpeed = IPTZManager.SPEED_MEDIUM)
+            => ZoomPreview((cam, speed) => cam.ZoomWide(speed), zoomSpeed, ZoomCommand.ZoomWide);
+
+        public void CameraZoomTele(short zoomSpeed = IPTZManager.SPEED_MEDIUM)
+            => ZoomPreview((cam, speed) => cam.ZoomTele(speed), zoomSpeed, ZoomCommand.ZoomTele);
+
+        /// <summary>
+        /// Sends a pan/tilt move to the preview camera (at the sensitivity speed when it is also on air).
+        /// Runs under <see cref="m_CameraLock"/>: the pad thread must not send a move to a camera that an ATEM
+        /// switch, handled on the UI thread, has just stopped. Otherwise that camera keeps moving on air.
+        /// </summary>
+        private void PanTiltPreview(Action<ICameraHandler, short> move, short moveSpeed, PanTiltCommand command)
         {
-            if (m_IsStarted && CameraPreview != null)
+            lock (m_CameraLock)
             {
-                if (CameraPreview == CameraProgram)
+                var preview = CameraPreview;
+                if (m_IsStarted && preview != null)
                 {
-                    CameraProgram.ZoomWide(m_CameraSensitivity);
+                    move(preview, preview == CameraProgram ? m_CameraSensitivity : moveSpeed);
+                    m_LastPanTilte = command;
                 }
-                else
-                {
-                    CameraPreview.ZoomWide(zoomSpeed);
-                }
-                m_LastZoom = ZoomCommand.ZoomWide;
             }
         }
 
-        public void CameraZoomTele(short zoomSpeed = IPTZManager.SPEED_MEDIUM)
+        /// <summary>Same as <see cref="PanTiltPreview"/> for the zoom.</summary>
+        private void ZoomPreview(Action<ICameraHandler, short> zoom, short zoomSpeed, ZoomCommand command)
         {
-            if (m_IsStarted && CameraPreview != null)
+            lock (m_CameraLock)
             {
-                if (CameraPreview == CameraProgram)
+                var preview = CameraPreview;
+                if (m_IsStarted && preview != null)
                 {
-                    CameraProgram.ZoomTele(m_CameraSensitivity);
+                    zoom(preview, preview == CameraProgram ? m_CameraSensitivity : zoomSpeed);
+                    m_LastZoom = command;
                 }
-                else
-                {
-                    CameraPreview.ZoomTele(zoomSpeed);
-                }
-                m_LastZoom = ZoomCommand.ZoomTele;
-
             }
         }
 

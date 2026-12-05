@@ -105,6 +105,74 @@ namespace UnitTestPTZPadController.Simulation
             WaitFor(() => Camera(1).TallyGreen, "new preview camera green");
         }
 
+        [TestCase(TransitionEnum.Cut)]
+        [TestCase(TransitionEnum.Mix)]
+        public void TransitionWhileMovingStopsThePreviousPreviewCamera(TransitionEnum transition)
+        {
+            m_Manager.StartUp();
+            WaitFor(() => Camera(1).TallyRed, "initial program tally");
+
+            m_Manager.CameraPanTiltRight(5);
+            m_Manager.CameraZoomTele(5);
+            WaitFor(() => Camera(0).IsMoving, "preview camera moves");
+
+            m_Manager.SendSwitcherTransition(transition);
+            if (transition == TransitionEnum.Mix)
+                m_Studio.Advance(SimulatedSwitcherParser.MixDurationSeconds + 0.1);
+
+            Assert.AreEqual("SIM 1", m_Manager.CameraProgram.CameraName);
+            WaitFor(() => Camera(0).TallyRed, "new program camera red");
+            Thread.Sleep(300);
+            Assert.IsFalse(Camera(0).IsMoving, "the camera that went on air must stop");
+        }
+
+        /// <summary>
+        /// The pad sends its commands on the HID thread while the ATEM changes are handled on another thread.
+        /// A move sent to the old preview camera right after the switch stopped it used to leave it moving on air.
+        /// </summary>
+        [Test]
+        public void JoystickCommandsDuringCutDoNotLeaveTheOnAirCameraMoving()
+        {
+            const int iterations = 10;
+            m_Manager.StartUp();
+            int failures = 0;
+            for (int i = 0; i < iterations; i++)
+            {
+                var before = m_Manager.CameraPreview;
+                int idx = m_Manager.Cameras.IndexOf(before);
+                m_Manager.CameraPanTiltRight(5);
+                WaitFor(() => Camera(idx).IsMoving, "moving");
+                bool run = true;
+                var t = new Thread(() =>
+                {
+                    short s = 0;
+                    while (Volatile.Read(ref run))
+                    {
+                        // joystick noise: sensitivity + small zone changes, like the HID thread
+                        m_Manager.CameraSensitivity = (short)(s++ % 5);
+                        m_Manager.CameraPanTiltRight((short)(3 + s % 2));
+                    }
+                });
+                t.Start();
+                Thread.Sleep(5);
+                m_Manager.SendSwitcherTransition(TransitionEnum.Cut);
+                Volatile.Write(ref run, false);
+                t.Join();
+                Thread.Sleep(200);
+                // operator releases the joystick: the stop goes to the new preview
+                m_Manager.CameraPanTiltStop();
+                Thread.Sleep(200);
+                if (Camera(idx).IsMoving)
+                {
+                    failures++;
+                    TestContext.Out.WriteLine($"iteration {i}: {before.CameraName} still moving after the cut");
+                    m_Manager.Cameras[idx].PanTiltStop();
+                    Thread.Sleep(100);
+                }
+            }
+            Assert.AreEqual(0, failures, $"{failures}/{iterations} cuts left the on-air camera moving");
+        }
+
         [Test]
         public void UnpluggedCameraReconnectsByItself()
         {
