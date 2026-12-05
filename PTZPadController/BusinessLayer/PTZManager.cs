@@ -395,6 +395,32 @@ namespace PTZPadController.BusinessLayer
             }
             return null;
         }
+
+        /// <summary>Pads of the configuration (GamePads section).</summary>
+        public IReadOnlyList<HIDGamePadModel> GamePads => m_Configuration?.GamePads ?? new List<HIDGamePadModel>();
+
+        /// <summary>
+        /// Replaces the commands of the pad <paramref name="deviceName"/> (added when it is not configured yet)
+        /// and saves the configuration file. Returns the new list of the pads, for the HID parser.
+        /// </summary>
+        public List<HIDGamePadModel> SaveGamePadMapping(string deviceName, List<MappCommnadModel> commands)
+        {
+            if (string.IsNullOrEmpty(deviceName))
+                throw new ArgumentException("No pad name", nameof(deviceName));
+
+            // A new list and a new pad: the HID thread may read the old ones at the same time.
+            var pads = new List<HIDGamePadModel>(m_Configuration.GamePads ?? new List<HIDGamePadModel>());
+            var pad = new HIDGamePadModel { HidDeviceName = deviceName, MappedCommands = commands ?? new List<MappCommnadModel>() };
+            int index = pads.FindIndex(p => p.HidDeviceName == deviceName);
+            if (index >= 0)
+                pads[index] = pad;
+            else
+                pads.Add(pad);
+            m_Configuration.GamePads = pads;
+            ConfigurationFileParser.SaveConfiguration(m_Configuration, m_ConfigurationFile);
+            PTZLogger.Log.Info("Pad mapping of '{0}' saved: {1} commands", deviceName, pad.MappedCommands.Count);
+            return pads;
+        }
         #endregion
 
         public ECameraFocusMode GetCameraFocusMode(string name)
