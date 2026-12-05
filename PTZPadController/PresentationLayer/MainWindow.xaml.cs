@@ -120,7 +120,7 @@ namespace PTZPadController
         private void About_Click(object sender, RoutedEventArgs e)
         {
             string commit = string.IsNullOrEmpty(AppVersion.Commit) ? "" : $"\nBuild : {AppVersion.Commit}";
-            MessageBox.Show(this, $"PTZ Pad Controller\nVersion {AppVersion.Number}{commit}", "À propos",
+            MessageBox.Show(this, $"PTZ Pad Controller\nVersion {AppVersion.Number}{commit}", "About",
                 MessageBoxButton.OK, MessageBoxImage.Information);
         }
 

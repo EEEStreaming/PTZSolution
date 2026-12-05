@@ -30,14 +30,14 @@ namespace PTZPadController.BusinessLayer
         public override string ToString() => Label;
 
         public static readonly GamePadMappingChoice None = new GamePadMappingChoice("—", null);
-        public static readonly GamePadMappingChoice Pan = new GamePadMappingChoice("Pan (axe horizontal)", GamePadHandlerCommands.CameraPanTiltAxes, 0);
-        public static readonly GamePadMappingChoice Tilt = new GamePadMappingChoice("Tilt (axe vertical)", GamePadHandlerCommands.CameraPanTiltAxes, 1);
+        public static readonly GamePadMappingChoice Pan = new GamePadMappingChoice("Pan (horizontal axis)", GamePadHandlerCommands.CameraPanTiltAxes, 0);
+        public static readonly GamePadMappingChoice Tilt = new GamePadMappingChoice("Tilt (vertical axis)", GamePadHandlerCommands.CameraPanTiltAxes, 1);
 
         private static readonly Dictionary<GamePadHandlerCommands, string> Labels = new Dictionary<GamePadHandlerCommands, string>
         {
-            [GamePadHandlerCommands.CameraZoomAxe] = "Zoom (axe ou chapeau)",
-            [GamePadHandlerCommands.CameraSetSensitivity] = "Vitesse (curseur)",
-            [GamePadHandlerCommands.CameraNextSensitivity] = "Vitesse suivante",
+            [GamePadHandlerCommands.CameraZoomAxe] = "Zoom (axis or hat switch)",
+            [GamePadHandlerCommands.CameraSetSensitivity] = "Speed (slider)",
+            [GamePadHandlerCommands.CameraNextSensitivity] = "Next speed",
             [GamePadHandlerCommands.CameraPreset1] = "Preset 1",
             [GamePadHandlerCommands.CameraPreset2] = "Preset 2",
             [GamePadHandlerCommands.CameraPreset3] = "Preset 3",
@@ -47,18 +47,18 @@ namespace PTZPadController.BusinessLayer
             [GamePadHandlerCommands.CameraPreset7] = "Preset 7",
             [GamePadHandlerCommands.CameraPreset8] = "Preset 8",
             [GamePadHandlerCommands.CameraProgramSetPreview] = "Live tracking",
-            [GamePadHandlerCommands.CameraNextPreview] = "Caméra suivante en preview",
-            [GamePadHandlerCommands.Camera1SetPreview] = "Caméra 1 en preview",
-            [GamePadHandlerCommands.Camera2SetPreview] = "Caméra 2 en preview",
-            [GamePadHandlerCommands.Camera3SetPreview] = "Caméra 3 en preview",
-            [GamePadHandlerCommands.Camera4SetPreview] = "Caméra 4 en preview",
+            [GamePadHandlerCommands.CameraNextPreview] = "Next camera in preview",
+            [GamePadHandlerCommands.Camera1SetPreview] = "Camera 1 in preview",
+            [GamePadHandlerCommands.Camera2SetPreview] = "Camera 2 in preview",
+            [GamePadHandlerCommands.Camera3SetPreview] = "Camera 3 in preview",
+            [GamePadHandlerCommands.Camera4SetPreview] = "Camera 4 in preview",
             [GamePadHandlerCommands.SwitcherCut] = "Cut",
             [GamePadHandlerCommands.SwitcherMix] = "Mix",
             [GamePadHandlerCommands.CameraFocusAutoMode] = "Focus auto",
             [GamePadHandlerCommands.CameraFocusOnePushMode] = "Focus one push",
-            [GamePadHandlerCommands.CameraFocusAutoOnePushSwitchMode] = "Focus auto / one push",
-            [GamePadHandlerCommands.CameraFocusOnePushTriger] = "Déclencher le one push",
-            [GamePadHandlerCommands.InverseYAxis] = "Inverser l'axe vertical",
+            [GamePadHandlerCommands.CameraFocusAutoOnePushSwitchMode] = "Focus auto / one push switch",
+            [GamePadHandlerCommands.CameraFocusOnePushTriger] = "One push trigger",
+            [GamePadHandlerCommands.InverseYAxis] = "Invert the vertical axis",
         };
 
         /// <summary>All the choices, in the order of the list of the settings window.</summary>
@@ -121,12 +121,12 @@ namespace PTZPadController.BusinessLayer
             var tilt = chosen.Where(m => m.Value == GamePadMappingChoice.Tilt).Select(m => m.Key).ToList();
             if (pan.Count > 1 || tilt.Count > 1)
             {
-                error = "Un seul axe pour le pan et un seul pour le tilt.";
+                error = "Only one axis for the pan and one for the tilt.";
                 return null;
             }
             if (pan.Count != tilt.Count)
             {
-                error = "Le pan et le tilt vont ensemble : choisis un axe pour chacun, ou aucun.";
+                error = "Pan and tilt go together: choose an axis for each, or none.";
                 return null;
             }
 

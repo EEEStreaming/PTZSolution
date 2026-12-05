@@ -86,14 +86,14 @@ namespace PTZPadController.DataAccessLayer
                 return;
             }
 
-            PTZLogger.Log.Info("CompletionMessage {0} Message reçu {1}", CameraName, message);
+            PTZLogger.Log.Info("CompletionMessage {0} Message received {1}", CameraName, message);
             switch (kind)
             {
                 case CameraReplyKind.Ok:
                     PTZLogger.Log.Debug("CompletionMessage {0} Message ok", CameraName);
                     break;
                 case CameraReplyKind.Other:
-                    PTZLogger.Log.Debug("CompletionMessage {0} message non traité: {1}", CameraName, message);
+                    PTZLogger.Log.Debug("CompletionMessage {0} message not handled: {1}", CameraName, message);
                     break;
                 default:
                     // The camera refused the command (it was not executed): worth seeing in the log.
