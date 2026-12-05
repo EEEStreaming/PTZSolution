@@ -76,6 +76,20 @@ namespace UnitTestPTZPadController.DataAccessLayer
             Assert.AreEqual(expected, new CameraPTC140Parser().ConvertZoom(zoomSpeed, (short)add));
         }
 
+        [TestCase((short)-3, 0x01, 0x01)]
+        [TestCase((short)0, 0x01, 0x01)]
+        [TestCase((short)1, 0x02, 0x02)]
+        [TestCase((short)5, 0x0C, 0x0A)]
+        [TestCase((short)10, 0x18, 0x14)]
+        [TestCase((short)42, 0x18, 0x14)]
+        public void ConvertMoveSpeedStaysInTheViscaRange(short moveSpeed, int expectedPan, int expectedTilt)
+        {
+            // PTC-140: pan 0x01-0x18, tilt 0x01-0x14. A speed of 0x00 is refused by the camera.
+            var camera = new CameraPTC140Parser();
+            Assert.AreEqual(expectedPan, camera.ConvertMoveSpeed(moveSpeed, true));
+            Assert.AreEqual(expectedTilt, camera.ConvertMoveSpeed(moveSpeed, false));
+        }
+
         private static IEnumerable<TestCaseData> Frames()
         {
             TestCaseData Case(string name, Action<CameraPTC140Parser> command, params int[] frame)
@@ -93,6 +107,7 @@ namespace UnitTestPTZPadController.DataAccessLayer
             yield return Case("UpRight", c => c.PanTiltUpRight(5), 0x00, 0x0B, 0x81, 0x01, 0x06, 0x01, 0x0C, 0x0A, 0x02, 0x01, 0xFF);
             yield return Case("DownLeft", c => c.PanTiltDownLeft(5), 0x00, 0x0B, 0x81, 0x01, 0x06, 0x01, 0x0C, 0x0A, 0x01, 0x02, 0xFF);
             yield return Case("DownRight", c => c.PanTiltDownRight(15), 0x00, 0x0B, 0x81, 0x01, 0x06, 0x01, 0x18, 0x14, 0x02, 0x02, 0xFF);
+            yield return Case("Right_speed0", c => c.PanTiltRight(0), 0x00, 0x0B, 0x81, 0x01, 0x06, 0x01, 0x01, 0x01, 0x02, 0x03, 0xFF);
             yield return Case("PanTiltStop", c => c.PanTiltStop(), 0x00, 0x0B, 0x81, 0x01, 0x06, 0x01, 0x01, 0x01, 0x03, 0x03, 0xFF);
             yield return Case("Home", c => c.PanTiltHome(), 0x00, 0x07, 0x81, 0x01, 0x06, 0x04, 0xFF);
             yield return Case("ZoomStop", c => c.ZoomStop(), 0x00, 0x08, 0x81, 0x01, 0x04, 0x07, 0x00, 0xFF);
