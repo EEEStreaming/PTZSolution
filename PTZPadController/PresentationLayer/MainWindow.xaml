@@ -432,7 +432,25 @@
             </Grid>
         </GroupBox>
         <!-- Focus of the preview camera: mode answered by the camera, mode switches and one push trigger -->
-        <GroupBox Header="Focus" Grid.Row="6">
+        <StackPanel Grid.Row="6">
+        <!-- Live tracking: speed of the program camera, also set by the slider of the pad -->
+        <GroupBox x:Name="LiveTrackingPanel" Header="Live tracking">
+            <Grid Margin="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="1" Text="Vitesse" VerticalAlignment="Center" Margin="3,0,6,0"/>
+                <Slider x:Name="SensitivitySlider" Grid.Column="2" Minimum="0" Maximum="10" TickFrequency="1" IsSnapToTickEnabled="True"
+                        TickPlacement="BottomRight" VerticalAlignment="Center" Value="{Binding CameraSensitivity, Mode=TwoWay}"
+                        ToolTip="Vitesse de la caméra program en live tracking (aussi réglée par le curseur de la manette)"/>
+                <TextBlock Grid.Column="3" Text="{Binding CameraSensitivity, StringFormat={}{0:0}}" FontWeight="Bold" MinWidth="24"
+                           TextAlignment="Right" VerticalAlignment="Center" Margin="6,0,3,0"/>
+            </Grid>
+        </GroupBox>
+        <GroupBox Header="Focus">
             <Grid Margin="2">
                 <Grid.Resources>
                     <Style x:Key="FocusModeButton" TargetType="Button">
@@ -524,6 +542,7 @@
                 </Button>
             </Grid>
         </GroupBox>
+        </StackPanel>
         <Grid Grid.Row="7">
             <TextBox Text="{Binding PresetStatus,StringFormat={}{0} Mode}"/>
         </Grid>

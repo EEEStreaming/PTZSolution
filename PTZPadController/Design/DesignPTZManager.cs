@@ -18,7 +18,7 @@ namespace PTZPadController.Design
         public ICameraHandler CameraProgram { get; set; }
 
         public List<ICameraHandler> Cameras { get; set; }
-        public short CameraSensitivity { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
+        public short CameraSensitivity { get; set; } = 3;
 
         public void AddCameraHandler(ICameraHandler camHandler)
         {
