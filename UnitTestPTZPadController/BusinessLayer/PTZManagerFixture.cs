@@ -21,6 +21,9 @@ namespace UnitTestPTZPadController.BusinessLayer
         public ConfigurationModel Configuration { get; }
         public string ConfigurationFile { get; }
 
+        /// <summary>Temporary folder of the configuration file, deleted by <see cref="ShutDown"/>.</summary>
+        public string Folder { get; }
+
         public PTZManagerFixture(int previewIndex = 0, int programIndex = 1, Dictionary<string, short> camSpeed = null)
         {
             var names = new[] { "CAM 1", "CAM 2", "CAM 3" };
@@ -31,7 +34,10 @@ namespace UnitTestPTZPadController.BusinessLayer
             };
 
             // Focus mode changes save the configuration: not in the Configuration.json of the test folder.
-            ConfigurationFile = Path.Combine(Path.GetTempPath(), "PTZManagerFixture-" + Guid.NewGuid().ToString("N") + ".json");
+            // A folder of its own: the profiles are saved next to the configuration file.
+            Folder = Path.Combine(Path.GetTempPath(), "PTZManagerFixture-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Folder);
+            ConfigurationFile = Path.Combine(Folder, "Configuration.json");
             Manager = new PTZManager();
             Manager.InitSeetings(Configuration, ConfigurationFile);
 
@@ -61,8 +67,8 @@ namespace UnitTestPTZPadController.BusinessLayer
         public void ShutDown()
         {
             Manager.ShutDown();
-            if (File.Exists(ConfigurationFile))
-                File.Delete(ConfigurationFile);
+            if (Directory.Exists(Folder))
+                Directory.Delete(Folder, true);
         }
     }
 }

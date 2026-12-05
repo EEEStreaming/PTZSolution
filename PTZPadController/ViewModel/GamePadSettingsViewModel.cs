@@ -51,8 +51,8 @@ namespace PTZPadController.ViewModel
     }
 
     /// <summary>
-    /// Settings window of the pads: the command of each control of a pad, saved in the GamePads section of
-    /// Configuration.json and used at once. The control used on the pad is highlighted, so it is easy to find;
+    /// Settings window: the command of each control of a pad (GamePads section) and the zoom speed in live
+    /// tracking (CamSpeed section), saved and used at once. The control used on the pad is highlighted, so it is easy to find;
     /// the pads send no command while the window is open.
     /// </summary>
     public class GamePadSettingsViewModel : ViewModelBase, IDisposable
@@ -82,6 +82,29 @@ namespace PTZPadController.ViewModel
             hidParser.ControlChanged += OnControlChanged;
 
             SelectedDevice = hidParser.KnownDevices.FirstOrDefault(d => Devices.Contains(d)) ?? Devices.FirstOrDefault();
+
+            var speeds = manager.Speeds ?? new SpeedSettings();
+            _LiveZoomFactorPercent = speeds.LiveZoomFactorPercent;
+            _LiveZoomMin = speeds.LiveZoomMin;
+        }
+
+        /// <summary>Highest live zoom factor offered, in percent of the sensitivity.</summary>
+        public const short MaxLiveZoomFactorPercent = 500;
+
+        private short _LiveZoomFactorPercent;
+        /// <summary>Zoom speed of the program camera in live tracking, in percent of the sensitivity (200: twice as fast).</summary>
+        public short LiveZoomFactorPercent
+        {
+            get => _LiveZoomFactorPercent;
+            set => Set(ref _LiveZoomFactorPercent, Math.Clamp(value, (short)0, MaxLiveZoomFactorPercent));
+        }
+
+        private short _LiveZoomMin;
+        /// <summary>Lowest zoom speed (0..10) of the program camera in live tracking.</summary>
+        public short LiveZoomMin
+        {
+            get => _LiveZoomMin;
+            set => Set(ref _LiveZoomMin, Math.Clamp(value, (short)0, SpeedSettings.MaxSpeed));
         }
 
         private static void DispatchToUi(Action action)
@@ -195,13 +218,18 @@ namespace PTZPadController.ViewModel
             return Math.Abs(value - row.RestValue.Value) > AxisUsedThreshold;
         }
 
-        /// <summary>Saves the mapping of the selected pad and uses it at once. False with <see cref="Error"/> when it cannot be used.</summary>
+        /// <summary>
+        /// Saves the live zoom speed and the mapping of the selected pad, and uses them at once.
+        /// False with <see cref="Error"/> when the mapping cannot be used: nothing is saved then.
+        /// Without a pad, only the speeds are saved.
+        /// </summary>
         public bool Save()
         {
             if (string.IsNullOrEmpty(SelectedDevice))
             {
-                Error = "No gamepad: plug it in and press one of its buttons.";
-                return false;
+                Error = null;
+                m_Manager.SaveLiveZoomSpeed(LiveZoomFactorPercent, LiveZoomMin);
+                return true;
             }
             var commands = GamePadMapping.ToModel(Rows.Select(r => new KeyValuePair<HIDGamePadCommands, GamePadMappingChoice>(r.Control, r.Choice)), out string error);
             if (commands == null)
@@ -210,6 +238,7 @@ namespace PTZPadController.ViewModel
                 return false;
             }
             Error = null;
+            m_Manager.SaveLiveZoomSpeed(LiveZoomFactorPercent, LiveZoomMin);
             m_HidParser.SetGamePads(m_Manager.SaveGamePadMapping(SelectedDevice, commands));
             return true;
         }

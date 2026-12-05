@@ -77,6 +77,28 @@ namespace UnitTestPTZPadController.BusinessLayer
         }
 
         [Test]
+        public void SavedLiveZoomSpeedIsUsedAtOnceAndWritten()
+        {
+            var f = new PTZManagerFixture(previewIndex: 1, programIndex: 1, camSpeed: new Dictionary<string, short> { ["PanSpeedLow"] = 2 });
+            try
+            {
+                f.Manager.SaveLiveZoomSpeed(100, 1);
+                f.Manager.CameraSensitivity = 3;
+                f.Manager.CameraZoomTele(9);
+
+                f.Cameras[1].Received(1).ZoomTele(3);
+                var saved = PTZPadController.DataAccessLayer.ConfigurationFileParser.LoadConfigurationFile(f.ConfigurationFile);
+                Assert.AreEqual(100, saved.CamSpeed[SpeedSettings.LiveZoomFactorPercentKey]);
+                Assert.AreEqual(1, saved.CamSpeed[SpeedSettings.LiveZoomMinKey]);
+                Assert.AreEqual(2, saved.CamSpeed["PanSpeedLow"], "the other speeds are kept");
+            }
+            finally
+            {
+                f.ShutDown();
+            }
+        }
+
+        [Test]
         public void ThePreviewCameraKeepsTheRequestedZoomSpeed()
         {
             var f = new PTZManagerFixture(previewIndex: 0, programIndex: 1);
