@@ -290,29 +290,6 @@ namespace PTZPadController.DataAccessLayer
                                             break;
                                     }
                                 }
-                                    switch (change.Control.Name)
-                                {
-                                    case "Button 1" :
-                                        if (change.Value == 1)
-                                        {
-                                            _PadHandler.Camera1SetPreview(ButtonCommand.Up);
-                                        }
-                                        break;
-                                    case "Button 2":
-                                        if (change.Value == 1)
-                                        {
-                                            _PadHandler.Camera2SetPreview(ButtonCommand.Up);
-                                        }
-                                        break;
-                                    case "Button 3":
-                                        if (change.Value == 1)
-                                        {
-                                            _PadHandler.Camera3SetPreview(ButtonCommand.Up);
-                                        }
-                                        break;
-                                    default:
-                                        break;
-                                }
                             }
 
                             logger.Info(logBuilder.ToString());
