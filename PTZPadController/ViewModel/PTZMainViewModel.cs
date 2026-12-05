@@ -39,7 +39,7 @@ namespace PTZPadController.ViewModel
         private ImageSource _Preset7Image;
         private ImageSource _Preset8Image;
         private PresetStatusEnum _PresetStatus;
-        private ECameraFocusMode _CameraFocusMode;
+        private CameraViewModel _PreviewCamera;
 
         public DeviceItemViewModel Switcher {
             get { return _Switcher; }
@@ -161,14 +161,15 @@ namespace PTZPadController.ViewModel
         }
 
         
-        public ECameraFocusMode CameraFocusMode
+        /// <summary>Camera of the ATEM preview, the one the pad drives (also the program camera in live tracking).</summary>
+        public CameraViewModel PreviewCamera
         {
-            get { return _CameraFocusMode; }
+            get { return _PreviewCamera; }
             set
             {
-                if (_CameraFocusMode == value) return;
-                _CameraFocusMode = value;
-                RaisePropertyChanged("CameraFocusMode");
+                if (_PreviewCamera == value) return;
+                _PreviewCamera = value;
+                RaisePropertyChanged("PreviewCamera");
             }
         }
 
@@ -249,7 +250,6 @@ namespace PTZPadController.ViewModel
             Pad = new PadViewModel("Pad");
             
             MessengerInstance.Register<NotificationMessage<CameraStatusMessageArgs>>(this, CameraStatusChange);
-            MessengerInstance.Register<NotificationMessage<CameraFocusModeMessageArgs>>(this, CameraFocusModeChange);
             MessengerInstance.Register<NotificationMessage<ISwitcherParser>>(this, SwitcherNotification);
             MessengerInstance.Register<NotificationMessage<IHIDParser>>(this, HIDPNotification);
             MessengerInstance.Register<PresetStatusEnum>(this, PresetStatusNotification);
@@ -308,27 +308,13 @@ namespace PTZPadController.ViewModel
                     {
                         //Update preset icon list.
                         UpdatePresetIcons();
-
-                        //Get Focus Mode of the camera
-                        CameraFocusMode = m_PtzManager.GetCameraFocusMode(camera.Name);
                     }
                 }
-            }
-        }
 
-        private void CameraFocusModeChange(NotificationMessage<CameraFocusModeMessageArgs> obj)
-        {
-            if (obj.Notification == NotificationSource.CameraFocusModeChanged)
-            {
-                PTZLogger.Log.Debug("Camera {0} focus mode has changed to {1}", obj.Content.CameraName, obj.Content.Focus);
-
-                var camera = Cameras.FirstOrDefault(x => x.Name == obj.Content.CameraName && x.SourceStatus == CameraStatusEnum.Preview);
-                if (camera != null)
-                {
-                    //camera.FocusMode = obj.Content.Focus;
-                    CameraFocusMode = obj.Content.Focus;
-                    PTZLogger.Log.Debug("camera preview ({0}) focus mode changed ({1})!", obj.Content.CameraName, obj.Content.Focus);
-                }
+                // The program status of the camera put in preview (live tracking) comes after its preview status:
+                // ask the manager rather than relying on the last status.
+                var previewName = m_PtzManager.CameraPreview?.CameraName;
+                PreviewCamera = Cameras.FirstOrDefault(x => x.Name == previewName);
             }
         }
 

@@ -13,6 +13,8 @@ namespace PTZPadController.BusinessLayer
         public bool ZoomWorking { get; }
         /// <summary>Last known zoom position of the camera (0 = wide), null when unknown.</summary>
         public int? ZoomPosition { get; }
+        /// <summary>Focus mode of the camera, null when unknown.</summary>
+        public ECameraFocusMode? FocusMode { get; }
         void Initialize(ICameraParser camParser);
         void Tally(bool ledRed, bool ledGreen);
         Task ConnectTo();

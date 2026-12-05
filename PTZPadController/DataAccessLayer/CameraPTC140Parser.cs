@@ -35,10 +35,25 @@ namespace PTZPadController.DataAccessLayer
 
         public string CameraName { get { return m_SocketClient?.SocketName; } }
 
-        protected ECameraFocusMode eFocusMode { get; private set; }
-
-
         #region CompletionMessage and Gets
+        private ECameraFocusMode? m_FocusMode;
+
+        /// <summary>
+        /// Focus mode of the camera: set when a focus mode command is sent, then confirmed (or corrected)
+        /// by the answer to the focus mode inquiry. Null until known.
+        /// </summary>
+        public ECameraFocusMode? FocusMode
+        {
+            get => m_FocusMode;
+            private set
+            {
+                if (m_FocusMode == value)
+                    return;
+                m_FocusMode = value;
+                NotifyPropertyChanged(nameof(FocusMode));
+            }
+        }
+
         private int? m_ZoomPosition;
 
         /// <summary>Last zoom position answered by the camera (0 = wide), null until the first answer.</summary>
@@ -62,6 +77,12 @@ namespace PTZPadController.DataAccessLayer
                 // Inquiry answers can be frequent (zoom tracking): not worth an Info line each.
                 PTZLogger.Log.Debug("CompletionMessage {0} zoom position {1}", CameraName, zoomPosition);
                 ZoomPosition = zoomPosition;
+                return;
+            }
+            if (kind == CameraReplyKind.Other && TryParseFocusMode(message, out var focusMode))
+            {
+                PTZLogger.Log.Info("CompletionMessage {0} focus mode {1}", CameraName, focusMode);
+                FocusMode = focusMode;
                 return;
             }
 
@@ -157,19 +178,25 @@ namespace PTZPadController.DataAccessLayer
             return true;
         }
 
-        //public void FocusMode()
-        //{
-        //    PTZLogger.Log.Info("FocusMode()");
-        //    if (m_SocketClient != null && m_SocketClient.Connected)
-        //    {
-        //        eFocusMode = ECameraFocusMode.Unknown;
-        //        byte[] data = new byte[] { 0x00, 0x08, 0x81, 0x09, 0x04, 0x38, 0xFF };
-        //        //PTZLogger.Log.Debug("data:{0}", BitConverter.ToString(data));
-        //        m_SocketClient.SendData(data);
+        /// <summary>
+        /// Answer to the focus mode inquiry (81 09 04 38 FF): 90 50 mm FF, mm = 02 auto, 03 manual, 04 one push.
+        /// Only the focus mode is inquired with a 1-byte answer.
+        /// </summary>
+        public static bool TryParseFocusMode(string message, out ECameraFocusMode mode)
+        {
+            mode = ECameraFocusMode.Auto;
+            var bytes = ParseReplyBytes(message);
+            if (bytes == null || bytes.Length != 6 || bytes[0] != 0x00 || bytes[2] != 0x90 || bytes[3] != 0x50 || bytes[5] != 0xFF)
+                return false;
 
-        //        PTZLogger.Log.Info("FocusMode() {0} FocusMode:{1}", CameraName, eFocusMode);
-        //    }
-        //}
+            switch (bytes[4])
+            {
+                case 0x02: mode = ECameraFocusMode.Auto; return true;
+                case 0x03: mode = ECameraFocusMode.Manual; return true;
+                case 0x04: mode = ECameraFocusMode.OnePush; return true;
+                default: return false;
+            }
+        }
 
         #endregion
 
@@ -196,12 +223,12 @@ namespace PTZPadController.DataAccessLayer
         #region Send
         /// <summary>
         /// Sends a VISCA command (from 0x81 to 0xFF) behind the 2-byte header of the camera: 0x00 and the frame length.
-        /// Nothing is sent when the camera is not connected. The socket logs the bytes at the Debug level.
+        /// Nothing is sent when the camera is not connected (returns false). The socket logs the bytes at the Debug level.
         /// </summary>
-        private void Send(params byte[] command)
+        private bool Send(params byte[] command)
         {
             if (m_SocketClient == null || !m_SocketClient.Connected)
-                return;
+                return false;
 
             var frame = new byte[command.Length + 2];
             frame[0] = 0x00;
@@ -210,6 +237,7 @@ namespace PTZPadController.DataAccessLayer
             // The pad thread, the UI thread and the zoom position tracking send to the same socket.
             lock (m_SendLock)
                 m_SocketClient.SendData(frame);
+            return true;
         }
 
         private readonly object m_SendLock = new object();
@@ -337,24 +365,29 @@ namespace PTZPadController.DataAccessLayer
         #endregion
 
         #region Focus
-        // Disabled: the focus commands are not sent to the camera.
-        // FocusModeAuto: 81 01 04 38 02 FF, FocusModeManual: 81 01 04 38 03 FF,
-        // FocusModeOnePush: 81 01 04 38 04 FF, FocusOnePushTrigger: 81 01 04 18 01 FF.
-        public void FocusModeAuto()
+        private const byte FocusAuto = 0x02, FocusManual = 0x03, FocusOnePush = 0x04;
+
+        private void SetFocusMode(byte mode, ECameraFocusMode focusMode, [CallerMemberName] string command = "")
         {
+            PTZLogger.Log.Info("{0}()", command);
+            if (Send(0x81, 0x01, 0x04, 0x38, mode, 0xFF))
+                FocusMode = focusMode;
         }
 
-        public void FocusModeManual()
-        {
-        }
+        public void FocusModeAuto() => SetFocusMode(FocusAuto, ECameraFocusMode.Auto);
 
-        public void FocusModeOnePush()
-        {
-        }
+        public void FocusModeManual() => SetFocusMode(FocusManual, ECameraFocusMode.Manual);
+
+        public void FocusModeOnePush() => SetFocusMode(FocusOnePush, ECameraFocusMode.OnePush);
 
         public void FocusOnePushTrigger()
         {
+            PTZLogger.Log.Info("FocusOnePushTrigger()");
+            Send(0x81, 0x01, 0x04, 0x18, 0x01, 0xFF);
         }
+
+        /// <summary>Asks the focus mode: the answer updates <see cref="FocusMode"/>.</summary>
+        public void InquireFocusMode() => Send(0x81, 0x09, 0x04, 0x38, 0xFF);
         #endregion
 
         #region Memory

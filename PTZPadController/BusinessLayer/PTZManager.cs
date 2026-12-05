@@ -754,82 +754,68 @@ namespace PTZPadController.BusinessLayer
                 CameraPreview.CameraMemorySet((short)preset);
         }
 
-        public void CameraFocusModeAuto()
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                CameraPreview.FocusModeAuto();
-                UpdateCameraPreviewFocusModeConfiguration(ECameraFocusMode.Auto);
-                CameraFocusModeMessageArgs args = new CameraFocusModeMessageArgs();
-                args.Focus = ECameraFocusMode.Auto;
-                args.CameraName = CameraPreview.CameraName;
-                Messenger.Default.Send(new NotificationMessage<CameraFocusModeMessageArgs>(args, NotificationSource.CameraFocusModeChanged));
-            }
-        }
-        public void CameraFocusModeManual()
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                CameraPreview.FocusModeManual();
-                UpdateCameraPreviewFocusModeConfiguration(ECameraFocusMode.Manual);
-                CameraFocusModeMessageArgs args = new CameraFocusModeMessageArgs();
-                args.Focus = ECameraFocusMode.Manual;
-                args.CameraName = CameraPreview.CameraName;
-                Messenger.Default.Send(new NotificationMessage<CameraFocusModeMessageArgs>(args, NotificationSource.CameraFocusModeChanged));
-            }
-        }
+        #region Focus
+        public void CameraFocusModeAuto() => SetPreviewFocusMode(_ => ECameraFocusMode.Auto);
 
-        public void CameraFocusModeOnePush()
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                CameraPreview.FocusModeOnePush();
-                UpdateCameraPreviewFocusModeConfiguration(ECameraFocusMode.OnePush);
-                CameraFocusModeMessageArgs args = new CameraFocusModeMessageArgs();
-                args.Focus = ECameraFocusMode.OnePush;
-                args.CameraName = CameraPreview.CameraName;
-                Messenger.Default.Send(new NotificationMessage<CameraFocusModeMessageArgs>(args, NotificationSource.CameraFocusModeChanged));
-            }
-        }
+        public void CameraFocusModeManual() => SetPreviewFocusMode(_ => ECameraFocusMode.Manual);
+
+        public void CameraFocusModeOnePush() => SetPreviewFocusMode(_ => ECameraFocusMode.OnePush);
+
+        /// <summary>Auto -> one push, anything else -> auto.</summary>
         public void CameraFocusAutoOnePushSwitchMode()
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                var camcfg = m_Configuration.Cameras.FirstOrDefault(x => x.CameraName == CameraPreview.CameraName);
-                if (camcfg != null)
-                {
-                    ECameraFocusMode newFocusMode;
-                    if (camcfg.FocusMode == ECameraFocusMode.Auto)
-                    {
-                        CameraPreview.FocusModeOnePush();
-                        newFocusMode = ECameraFocusMode.OnePush;
-                    }
-                    else
-                    {
-                        CameraPreview.FocusModeAuto();
-                        newFocusMode = ECameraFocusMode.Auto;
-                    }
-                    UpdateCameraPreviewFocusModeConfiguration(newFocusMode);
-                    CameraFocusModeMessageArgs args = new CameraFocusModeMessageArgs();
-                    args.Focus = newFocusMode;
-                    args.CameraName = CameraPreview.CameraName;
-                    Messenger.Default.Send(new NotificationMessage<CameraFocusModeMessageArgs>(args, NotificationSource.CameraFocusModeChanged));
-                }
-            }
-        }
+            => SetPreviewFocusMode(current => current == ECameraFocusMode.Auto ? ECameraFocusMode.OnePush : ECameraFocusMode.Auto);
 
+        /// <summary>Triggers the one push focus of the preview camera, only when it is in one push mode.</summary>
         public void CameraFocusOnePushTrigger()
         {
-            if (m_IsStarted && CameraPreview != null)
+            lock (m_CameraLock)
             {
-                var camcfg = m_Configuration.Cameras.FirstOrDefault(x => x.CameraName == CameraPreview.CameraName);
-                if (camcfg != null)
-                {
-                    if (camcfg.FocusMode == ECameraFocusMode.OnePush)
-                        CameraPreview.FocusOnePushTrigger();
-                }
+                var preview = CameraPreview;
+                if (m_IsStarted && preview != null && CurrentFocusMode(preview) == ECameraFocusMode.OnePush)
+                    preview.FocusOnePushTrigger();
             }
         }
+
+        /// <summary>
+        /// Focus mode of a camera: as answered by the camera when known, else the last mode saved in the configuration.
+        /// </summary>
+        public ECameraFocusMode CurrentFocusMode(ICameraHandler camera)
+            => camera.FocusMode ?? GetCameraFocusMode(camera.CameraName);
+
+        /// <summary>
+        /// Sends the focus mode chosen from the current one to the preview camera, saves it in the configuration
+        /// and notifies the view. The file is written outside of <see cref="m_CameraLock"/>, not to delay the pad.
+        /// </summary>
+        private void SetPreviewFocusMode(Func<ECameraFocusMode, ECameraFocusMode> choose)
+        {
+            ICameraHandler preview;
+            ECameraFocusMode newFocusMode;
+            lock (m_CameraLock)
+            {
+                preview = CameraPreview;
+                if (!m_IsStarted || preview == null)
+                    return;
+
+                newFocusMode = choose(CurrentFocusMode(preview));
+                switch (newFocusMode)
+                {
+                    case ECameraFocusMode.Auto: preview.FocusModeAuto(); break;
+                    case ECameraFocusMode.Manual: preview.FocusModeManual(); break;
+                    case ECameraFocusMode.OnePush: preview.FocusModeOnePush(); break;
+                }
+            }
+
+            var camcfg = m_Configuration.Cameras.FirstOrDefault(x => x.CameraName == preview.CameraName);
+            if (camcfg != null)
+            {
+                camcfg.FocusMode = newFocusMode;
+                ConfigurationFileParser.SaveConfiguration(m_Configuration, m_ConfigurationFile);
+            }
+
+            var args = new CameraFocusModeMessageArgs { Focus = newFocusMode, CameraName = preview.CameraName };
+            Messenger.Default.Send(new NotificationMessage<CameraFocusModeMessageArgs>(args, NotificationSource.CameraFocusModeChanged));
+        }
+        #endregion
 
     }
 }
