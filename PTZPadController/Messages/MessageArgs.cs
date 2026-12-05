@@ -19,6 +19,7 @@ namespace PTZPadController.Messages
         public const string GamePadConnected = "GamePadConnected"; //
 
         public const string InverseYAxis = "InverseYAxis";
+        public const string CameraSensitivityChanged = "CameraSensitivityChanged"; // with the new sensitivity (short)
     }
 
     public enum CameraStatusEnum
