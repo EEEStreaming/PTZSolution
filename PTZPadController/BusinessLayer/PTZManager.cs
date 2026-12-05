@@ -627,93 +627,109 @@ namespace PTZPadController.BusinessLayer
             }
         }
 
+        /// <summary>A preset button held this long saves the preset; released before, it recalls it.</summary>
+        public static readonly TimeSpan PresetSaveDelay = TimeSpan.FromSeconds(2);
+
         public void CameraButtonPresetUp(int preset)
         {
-            if (_PresetStatus == PresetStatusEnum.WaitingForSetPreset)
+            bool recall = false;
+            lock (_PresetState)
             {
-                lock (_PresetState)
+                if (_PresetStatus == PresetStatusEnum.WaitingForSetPreset)
                 {
                     _PresetStatus = PresetStatusEnum.CallPreset;
                     Messenger.Default.Send<PresetStatusEnum>(_PresetStatus);
-                    if (_PresetCancellationToken != null)
-                    {
-                        _PresetCancellationToken.Cancel();
-                        _PresetCancellationToken = null;
-                    }
+                    CancelPendingPresetSave();
+                    recall = true;
                 }
+            }
+
+            if (recall)
+            {
                 CameraCallPreset(preset);
                 PTZLogger.Log.Debug("Preset {0} called", preset);
-
             }
+
             lock (_PresetState)
             {
                 _PresetStatus = PresetStatusEnum.Idle;
                 Messenger.Default.Send<PresetStatusEnum>(_PresetStatus);
             }
-
         }
 
         public void CameraButtonPresetDown(int preset)
         {
-            if (_PresetStatus == PresetStatusEnum.Idle)
+            lock (_PresetState)
             {
-                lock (_PresetState)
+                if (_PresetStatus != PresetStatusEnum.Idle)
                 {
-                    _PresetStatus = PresetStatusEnum.WaitingForSetPreset;
-                    Messenger.Default.Send<PresetStatusEnum>(_PresetStatus);
-
-                }
-                PTZLogger.Log.Debug("Preset {0} button down", preset);
-
-                if (_PresetCancellationToken == null)
-                    _PresetCancellationToken = new CancellationTokenSource();
-                Task.Factory.StartNew(() =>
-                {
-                    _currentWaitingTask = Task.Delay(2000, _PresetCancellationToken.Token).ContinueWith((t) =>
-                    {
-
-                        if (!t.IsCanceled)//!_PresetCancellationToken.IsCancellationRequested)
-                        {
-                            if (_PresetStatus == PresetStatusEnum.WaitingForSetPreset)
-                            {
-                                lock (_PresetState)
-                                {
-                                    _PresetStatus = PresetStatusEnum.SetPreset;
-                                    Messenger.Default.Send<PresetStatusEnum>(_PresetStatus);
-
-                                }
-                                CameraSetPreset(preset);
-                                PTZLogger.Log.Debug("Preset {0} saved", preset);
-                                lock (_PresetState)
-                                {
-                                    _PresetStatus = PresetStatusEnum.PresetSaved;
-                                    Messenger.Default.Send<PresetStatusEnum>(_PresetStatus);
-
-                                }
-                            }
-                        }
-                        else
-                            PTZLogger.Log.Debug("Save Preset {0} was canceled", preset);
-
-                    }, _PresetCancellationToken.Token, TaskContinuationOptions.NotOnCanceled, TaskScheduler.Default);
-
-                    _currentWaitingTask.Wait(3000, _PresetCancellationToken.Token);
-                    _PresetCancellationToken = null;
-                });
-            }
-            else
-            {
-                PTZLogger.Log.Warn("Something was wrong, Preset status {0} mode. Reset the state machine", _PresetStatus);
-                lock (_PresetState)
-                {
+                    PTZLogger.Log.Warn("Something was wrong, Preset status {0} mode. Reset the state machine", _PresetStatus);
                     _PresetStatus = PresetStatusEnum.Idle;
                     // TODO Notify ViewModel
-
-                    if (_PresetCancellationToken != null && !_PresetCancellationToken.IsCancellationRequested)
-                        _PresetCancellationToken.Cancel();
-                    _PresetCancellationToken = null;
+                    CancelPendingPresetSave();
+                    return;
                 }
 
+                _PresetStatus = PresetStatusEnum.WaitingForSetPreset;
+                Messenger.Default.Send<PresetStatusEnum>(_PresetStatus);
+                _PresetCancellationToken = new CancellationTokenSource();
+                _currentWaitingTask = SavePresetAfterLongPressAsync(preset, _PresetCancellationToken);
+            }
+            PTZLogger.Log.Debug("Preset {0} button down", preset);
+        }
+
+        /// <summary>Under <see cref="_PresetState"/>: the button was released (or the state reset) before the save.</summary>
+        private void CancelPendingPresetSave()
+        {
+            _PresetCancellationToken?.Cancel();
+            _PresetCancellationToken = null;
+        }
+
+        /// <summary>
+        /// Saves the preset when the button is still held after <see cref="PresetSaveDelay"/>.
+        /// A short press cancels the delay: that is the normal case, not an error, so it must not throw
+        /// (it used to throw an OperationCanceledException from a background task on every recall).
+        /// Each press gets its own token: a late task never touches the token of the next press.
+        /// </summary>
+        private async Task SavePresetAfterLongPressAsync(int preset, CancellationTokenSource press)
+        {
+            try
+            {
+                await Task.Delay(PresetSaveDelay, press.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                PTZLogger.Log.Debug("Save Preset {0} was canceled", preset);
+                return;
+            }
+
+            lock (_PresetState)
+            {
+                if (_PresetCancellationToken != press || _PresetStatus != PresetStatusEnum.WaitingForSetPreset)
+                    return;
+                _PresetCancellationToken = null;
+                _PresetStatus = PresetStatusEnum.SetPreset;
+                Messenger.Default.Send<PresetStatusEnum>(_PresetStatus);
+            }
+
+            try
+            {
+                CameraSetPreset(preset);
+                PTZLogger.Log.Debug("Preset {0} saved", preset);
+            }
+            catch (Exception ex)
+            {
+                PTZLogger.Log.Error(ex, "Save Preset {0} failed", preset);
+            }
+
+            lock (_PresetState)
+            {
+                // Released while the preset was being saved: the button up has already gone back to Idle.
+                if (_PresetStatus == PresetStatusEnum.SetPreset)
+                {
+                    _PresetStatus = PresetStatusEnum.PresetSaved;
+                    Messenger.Default.Send<PresetStatusEnum>(_PresetStatus);
+                }
             }
         }
 
