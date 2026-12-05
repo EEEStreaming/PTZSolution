@@ -75,5 +75,11 @@ namespace PTZPadController.BusinessLayer
 
         /// <summary>Replaces the commands of a pad and saves the configuration. Returns the new list of the pads.</summary>
         List<HIDGamePadModel> SaveGamePadMapping(string deviceName, List<MappCommnadModel> commands);
+
+        /// <summary>Speed settings in use (CamSpeed section).</summary>
+        SpeedSettings Speeds { get; }
+
+        /// <summary>Sets and saves the zoom speed of the program camera in live tracking (factor in percent of the sensitivity, lowest speed).</summary>
+        void SaveLiveZoomSpeed(short factorPercent, short min);
     }
 }

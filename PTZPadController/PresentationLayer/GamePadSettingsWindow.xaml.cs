@@ -5,7 +5,7 @@ using System.Windows;
 
 namespace PTZPadController.PresentationLayer
 {
-    /// <summary>Settings > Manettes: the command of each control of a pad.</summary>
+    /// <summary>Settings > Gamepads and speeds: the command of each control of a pad and the live zoom speed.</summary>
     public partial class GamePadSettingsWindow : Window
     {
         private readonly GamePadSettingsViewModel m_ViewModel;

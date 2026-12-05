@@ -156,15 +156,49 @@ namespace UnitTestPTZPadController.BusinessLayer
         }
 
         [Test]
-        public void NoPadNoSave()
+        public void NoPadSavesOnlyTheSpeeds()
         {
             m_Manager.GamePads.Returns(new List<HIDGamePadModel>());
             m_Hid.KnownDevices.Returns(new List<string>());
             var vm = Open();
+            vm.LiveZoomFactorPercent = 150;
 
             Assert.IsNull(vm.SelectedDevice);
+            Assert.IsTrue(vm.Save());
+            Assert.IsNull(vm.Error);
+            m_Manager.Received(1).SaveLiveZoomSpeed(150, SpeedSettings.DefaultLiveZoomMin);
+            m_Manager.DidNotReceive().SaveGamePadMapping(Arg.Any<string>(), Arg.Any<List<MappCommnadModel>>());
+        }
+
+        [Test]
+        public void ShowsAndSavesTheLiveZoomSpeed()
+        {
+            m_Manager.Speeds.Returns(SpeedSettings.FromConfiguration(new Dictionary<string, short>
+            {
+                [SpeedSettings.LiveZoomFactorPercentKey] = 250,
+                [SpeedSettings.LiveZoomMinKey] = 2,
+            }));
+            var vm = Open();
+
+            Assert.AreEqual(250, vm.LiveZoomFactorPercent);
+            Assert.AreEqual(2, vm.LiveZoomMin);
+
+            vm.LiveZoomFactorPercent = 9999;   // out of the slider
+            vm.LiveZoomMin = 4;
+            Assert.IsTrue(vm.Save());
+
+            m_Manager.Received(1).SaveLiveZoomSpeed(GamePadSettingsViewModel.MaxLiveZoomFactorPercent, 4);
+        }
+
+        [Test]
+        public void InvalidMappingSavesNoSpeed()
+        {
+            var vm = Open();
+            Row(vm, HIDGamePadCommands.GenericDesktopY).Choice = GamePadMappingChoice.None;
+
             Assert.IsFalse(vm.Save());
-            Assert.IsNotNull(vm.Error);
+
+            m_Manager.DidNotReceive().SaveLiveZoomSpeed(Arg.Any<short>(), Arg.Any<short>());
         }
     }
 }
