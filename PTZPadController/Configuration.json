@@ -420,6 +420,9 @@
         "PanSpeedMedium": 5,
         "PanSpeedHigh": 10,
         "LiveZoomFactorPercent": 200,
-        "LiveZoomMin": 3
+        "LiveZoomMin": 3,
+        "PanTiltZoomCompensation": 1,
+        "PanTiltAtFullTelePercent": 20,
+        "ZoomPositionMax": 16384
     }
 }
