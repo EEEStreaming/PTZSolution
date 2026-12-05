@@ -418,6 +418,8 @@
         "ZoomSpeedHigh": 10,
         "PanSpeedLow": 2,
         "PanSpeedMedium": 5,
-        "PanSpeedHigh": 10
+        "PanSpeedHigh": 10,
+        "LiveZoomFactorPercent": 200,
+        "LiveZoomMin": 3
     }
 }
