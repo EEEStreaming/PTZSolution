@@ -59,9 +59,32 @@ namespace PTZPadController.BusinessLayer
                 PTZLogger.Log.Info("Camera Handler {0} Sleeping for connexion", m_CamParser.CameraName);
                 Thread.Sleep(800);
             }
-            TrackZoomPosition(TimeSpan.Zero);
-            m_CamParser.InquireFocusMode();
+            // Several inquiries: an answer arriving in the same network read as another reply (the tally sent
+            // right after the connection) may be lost.
+            TrackZoomPosition(ConnectionInquiryTime);
+            _ = InquireFocusModeUntilKnownAsync();
             return m_CamParser.Connected;
+        }
+
+        /// <summary>Time during which the zoom position is asked after the connection.</summary>
+        public static TimeSpan ConnectionInquiryTime { get; set; } = TimeSpan.FromSeconds(1);
+
+        /// <summary>Asks the focus mode after the connection, a few times until the camera answered.</summary>
+        private async Task InquireFocusModeUntilKnownAsync()
+        {
+            try
+            {
+                for (int i = 0; i < 4 && m_CamParser.FocusMode == null; i++)
+                {
+                    // Not at the same time as the zoom position inquiry.
+                    await Task.Delay(ZoomInquiryInterval + ZoomInquiryInterval / 2).ConfigureAwait(false);
+                    m_CamParser.InquireFocusMode();
+                }
+            }
+            catch (Exception ex)
+            {
+                PTZLogger.Log.Error(ex, "Camera Handler {0} focus mode inquiry failed", CameraName);
+            }
         }
         #endregion
 
