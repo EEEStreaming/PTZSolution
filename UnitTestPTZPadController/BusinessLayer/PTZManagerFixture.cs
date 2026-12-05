@@ -1,7 +1,9 @@
 ﻿using NSubstitute;
 using PTZPadController.BusinessLayer;
 using PTZPadController.DataAccessLayer;
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -17,6 +19,7 @@ namespace UnitTestPTZPadController.BusinessLayer
         public List<ICameraHandler> Cameras { get; }
         public ISwitcherHandler Switcher { get; }
         public ConfigurationModel Configuration { get; }
+        public string ConfigurationFile { get; }
 
         public PTZManagerFixture(int previewIndex = 0, int programIndex = 1, Dictionary<string, short> camSpeed = null)
         {
@@ -27,8 +30,10 @@ namespace UnitTestPTZPadController.BusinessLayer
                 CamSpeed = camSpeed ?? new Dictionary<string, short>()
             };
 
+            // Focus mode changes save the configuration: not in the Configuration.json of the test folder.
+            ConfigurationFile = Path.Combine(Path.GetTempPath(), "PTZManagerFixture-" + Guid.NewGuid().ToString("N") + ".json");
             Manager = new PTZManager();
-            Manager.InitSeetings(Configuration);
+            Manager.InitSeetings(Configuration, ConfigurationFile);
 
             Cameras = new List<ICameraHandler>();
             foreach (var name in names)
@@ -53,6 +58,11 @@ namespace UnitTestPTZPadController.BusinessLayer
                 cam.ClearReceivedCalls();
         }
 
-        public void ShutDown() => Manager.ShutDown();
+        public void ShutDown()
+        {
+            Manager.ShutDown();
+            if (File.Exists(ConfigurationFile))
+                File.Delete(ConfigurationFile);
+        }
     }
 }

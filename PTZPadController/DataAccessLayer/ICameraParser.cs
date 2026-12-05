@@ -35,14 +35,16 @@ namespace PTZPadController.DataAccessLayer
         public void FocusModeManual();
         public void FocusModeOnePush();
         public void FocusOnePushTrigger();
-        //public void FocusMode();
+        public void InquireFocusMode();
     }
 
-    public interface ICameraParserModel
+    public interface ICameraParserModel : INotifyPropertyChanged
     {
         public string CameraName { get; }
         public bool Connected { get; }
         /// <summary>Last zoom position answered by the camera (0 = wide), null when unknown.</summary>
         public int? ZoomPosition { get; }
+        /// <summary>Focus mode of the camera, null when unknown.</summary>
+        public ECameraFocusMode? FocusMode { get; }
     }
 }
