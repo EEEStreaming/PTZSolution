@@ -49,7 +49,8 @@ namespace UnitTestPTZPadController.BusinessLayer
             };
 
             PTZManager manager = new PTZManager();
-            manager.InitSeetings(cfg);
+            string configurationFile = TestConfigurationFile.NewPath();
+            manager.InitSeetings(cfg, configurationFile);
             MockAtemHandler atem = new MockAtemHandler();
             atem.Configuration = cfg;
             //Create
@@ -93,6 +94,8 @@ namespace UnitTestPTZPadController.BusinessLayer
             Assert.IsTrue(cams[3].TallyStatus == MockTallyStatus.Off, "Tally camera is not off");
 
             manager.ShutDown();
+
+            TestConfigurationFile.Delete(configurationFile);
             manager = null;
         }
     }

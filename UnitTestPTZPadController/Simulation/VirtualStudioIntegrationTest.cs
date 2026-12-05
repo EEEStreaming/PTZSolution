@@ -24,6 +24,7 @@ namespace UnitTestPTZPadController.Simulation
         private VirtualStudio m_Studio;
         private PTZManager m_Manager;
         private List<SocketAutoConnectParser> m_Sockets;
+        private string m_ConfigurationFile;
 
         [SetUp]
         public void Setup()
@@ -37,7 +38,8 @@ namespace UnitTestPTZPadController.Simulation
 
             m_Studio = VirtualStudio.Start(names, null);
             m_Manager = new PTZManager();
-            m_Manager.InitSeetings(cfg);
+            m_ConfigurationFile = TestConfigurationFile.NewPath();
+            m_Manager.InitSeetings(cfg, m_ConfigurationFile);
             m_Manager.SetSwitcherHandler(new SwitcherHandlerAdapter(m_Studio.Switcher));
 
             m_Sockets = new List<SocketAutoConnectParser>();
@@ -63,6 +65,7 @@ namespace UnitTestPTZPadController.Simulation
             foreach (var socket in m_Sockets)
                 socket.Disconnect();
             m_Studio.Dispose();
+            TestConfigurationFile.Delete(m_ConfigurationFile);
         }
 
         [Test]
