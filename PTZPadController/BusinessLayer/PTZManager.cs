@@ -598,7 +598,8 @@ namespace PTZPadController.BusinessLayer
             => ZoomPreview((cam, speed) => cam.ZoomTele(speed), zoomSpeed, ZoomCommand.ZoomTele);
 
         /// <summary>
-        /// Sends a pan/tilt move to the preview camera (at the sensitivity speed when it is also on air).
+        /// Sends a pan/tilt move to the preview camera (at the sensitivity speed when it is also on air),
+        /// slowed down when the camera is zoomed in (<see cref="SpeedSettings.CompensatePanTiltSpeed"/>).
         /// Runs under <see cref="m_CameraLock"/>: the pad thread must not send a move to a camera that an ATEM
         /// switch, handled on the UI thread, has just stopped. Otherwise that camera keeps moving on air.
         /// </summary>
@@ -609,7 +610,8 @@ namespace PTZPadController.BusinessLayer
                 var preview = CameraPreview;
                 if (m_IsStarted && preview != null)
                 {
-                    move(preview, preview == CameraProgram ? m_CameraSensitivity : moveSpeed);
+                    short speed = preview == CameraProgram ? m_CameraSensitivity : moveSpeed;
+                    move(preview, m_SpeedSettings.CompensatePanTiltSpeed(speed, preview.ZoomPosition));
                     m_LastPanTilte = command;
                 }
             }

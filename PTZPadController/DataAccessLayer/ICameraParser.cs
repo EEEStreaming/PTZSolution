@@ -25,6 +25,7 @@ namespace PTZPadController.DataAccessLayer
         public void ZoomWide();
         public void ZoomTele(short zoomSpeed);
         public void ZoomWide(short zoomSpeed);
+        public void InquireZoomPosition();
         public void CameraMemoryReset(short memory);
         public void CameraMemorySet(short memory);
         public void CameraMemoryRecall(short memory);
@@ -41,5 +42,7 @@ namespace PTZPadController.DataAccessLayer
     {
         public string CameraName { get; }
         public bool Connected { get; }
+        /// <summary>Last zoom position answered by the camera (0 = wide), null when unknown.</summary>
+        public int? ZoomPosition { get; }
     }
 }

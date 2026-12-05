@@ -22,6 +22,19 @@ namespace PTZPadController.BusinessLayer
 
         public ICameraParserModel Parser { get { return m_CamParser; } }
 
+        public int? ZoomPosition { get { return m_CamParser?.ZoomPosition; } }
+
+        /// <summary>Interval of the zoom position inquiries while the zoom moves.</summary>
+        public static TimeSpan ZoomInquiryInterval { get; set; } = TimeSpan.FromMilliseconds(250);
+        /// <summary>The zoom keeps moving a little after the stop command.</summary>
+        public static TimeSpan ZoomSettleTime { get; set; } = TimeSpan.FromMilliseconds(500);
+        /// <summary>Time a preset recall may take to reach its zoom position.</summary>
+        public static TimeSpan RecallSettleTime { get; set; } = TimeSpan.FromSeconds(6);
+
+        private readonly object m_ZoomTrackingLock = new object();
+        private DateTime m_ZoomTrackingUntil;
+        private bool m_ZoomTrackingRunning;
+
         #region Constructor/Initialisation/Connection
         public CameraHandler()
         {
@@ -44,7 +57,58 @@ namespace PTZPadController.BusinessLayer
                 PTZLogger.Log.Info("Camera Handler {0} Sleeping for connexion", m_CamParser.CameraName);
                 Thread.Sleep(800);
             }
+            TrackZoomPosition(TimeSpan.Zero);
             return m_CamParser.Connected;
+        }
+        #endregion
+
+        #region Zoom position tracking
+        /// <summary>
+        /// Asks the zoom position to the camera every <see cref="ZoomInquiryInterval"/> while the zoom moves,
+        /// and during <paramref name="settle"/> after this call, then once more. Calls extend the running tracking:
+        /// only one loop runs per camera. The position is used to slow down the pan/tilt when zoomed in.
+        /// </summary>
+        private void TrackZoomPosition(TimeSpan settle)
+        {
+            if (m_CamParser == null)
+                return;
+
+            lock (m_ZoomTrackingLock)
+            {
+                var until = DateTime.UtcNow + settle;
+                if (until > m_ZoomTrackingUntil)
+                    m_ZoomTrackingUntil = until;
+                if (m_ZoomTrackingRunning)
+                    return;
+                m_ZoomTrackingRunning = true;
+            }
+            _ = Task.Run(ZoomTrackingLoopAsync);
+        }
+
+        private async Task ZoomTrackingLoopAsync()
+        {
+            try
+            {
+                while (true)
+                {
+                    m_CamParser.InquireZoomPosition();
+                    lock (m_ZoomTrackingLock)
+                    {
+                        if (!ZoomWorking && DateTime.UtcNow >= m_ZoomTrackingUntil)
+                        {
+                            m_ZoomTrackingRunning = false;
+                            return;
+                        }
+                    }
+                    await Task.Delay(ZoomInquiryInterval).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex)
+            {
+                PTZLogger.Log.Error(ex, "Camera Handler {0} zoom position tracking failed", CameraName);
+                lock (m_ZoomTrackingLock)
+                    m_ZoomTrackingRunning = false;
+            }
         }
         #endregion
 
@@ -66,6 +130,7 @@ namespace PTZPadController.BusinessLayer
             {
                 ZoomWorking = true;
                 zoom(m_CamParser);
+                TrackZoomPosition(ZoomSettleTime);
             }
         }
 
@@ -108,6 +173,7 @@ namespace PTZPadController.BusinessLayer
                 m_CamParser.ZoomStop();
             }
             ZoomWorking = false;
+            TrackZoomPosition(ZoomSettleTime);
         }
 
         public void ZoomTele() => StartZoom(p => p.ZoomTele());
@@ -136,7 +202,10 @@ namespace PTZPadController.BusinessLayer
         {
             //TODO, gerer PanTiltWorking (comment s'arrête ?)
             if (m_CamParser != null)
+            {
                 m_CamParser.CameraMemoryRecall(memory);
+                TrackZoomPosition(RecallSettleTime);
+            }
             //PanTileWorking = true;
         }
 

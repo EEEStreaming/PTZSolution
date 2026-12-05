@@ -197,6 +197,8 @@ namespace UnitTestPTZPadController.BusinessLayer
 
         public bool ZoomWorking { get; internal set; }
 
+        public int? ZoomPosition => null;
+
         public CameraConnexionModel Configuration { get; internal set; }
 
         public MockTallyStatus TallyStatus{ get; internal set; }
