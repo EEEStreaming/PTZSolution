@@ -49,77 +49,41 @@ namespace PTZPadController.BusinessLayer
         #endregion
 
         #region Commands
-        public void PanTiltUp(short moveSpeed)
+        /// <summary>Starts a pan/tilt move and remembers it, so that a camera switch knows it must be stopped.</summary>
+        private void StartPanTilt(Action<ICameraParser> move)
         {
             if (m_CamParser != null)
             {
                 PanTileWorking = true;
-                m_CamParser.PanTiltUp(moveSpeed);
+                move(m_CamParser);
             }
         }
 
-        public void PanTiltDown(short moveSpeed)
+        /// <summary>Same as <see cref="StartPanTilt"/> for the zoom.</summary>
+        private void StartZoom(Action<ICameraParser> zoom)
         {
             if (m_CamParser != null)
             {
-                PanTileWorking = true;
-                m_CamParser.PanTiltDown(moveSpeed);
+                ZoomWorking = true;
+                zoom(m_CamParser);
             }
         }
 
-        public void PanTiltLeft(short moveSpeed)
-        {
-            if (m_CamParser != null)
-            {
-                PanTileWorking = true;
-                m_CamParser.PanTiltLeft(moveSpeed);
-            }
-        }
+        public void PanTiltUp(short moveSpeed) => StartPanTilt(p => p.PanTiltUp(moveSpeed));
 
-        public void PanTiltRight(short moveSpeed)
-        {
-            if (m_CamParser != null)
-            {
-                PanTileWorking = true;
-                m_CamParser.PanTiltRight(moveSpeed);
-            }
-        }
+        public void PanTiltDown(short moveSpeed) => StartPanTilt(p => p.PanTiltDown(moveSpeed));
 
-        public void PanTiltUpLeft(short moveSpeed)
-        {
-            if (m_CamParser != null)
-            {
-                PanTileWorking = true;
-                m_CamParser.PanTiltUpLeft(moveSpeed);
-            }
-        }
+        public void PanTiltLeft(short moveSpeed) => StartPanTilt(p => p.PanTiltLeft(moveSpeed));
 
-        public void PanTiltUpRight(short moveSpeed)
-        {
-            if (m_CamParser != null)
-            {
-                PanTileWorking = true;
-                m_CamParser.PanTiltUpRight(moveSpeed);
-            }
-        }
+        public void PanTiltRight(short moveSpeed) => StartPanTilt(p => p.PanTiltRight(moveSpeed));
 
-        public void PanTiltDownLeft(short moveSpeed)
-        {
-            if (m_CamParser != null)
-            {
-                PanTileWorking = true;
-                m_CamParser.PanTiltDownLeft(moveSpeed);
-            }
-        }
+        public void PanTiltUpLeft(short moveSpeed) => StartPanTilt(p => p.PanTiltUpLeft(moveSpeed));
 
-        public void PanTiltDownRight(short moveSpeed)
-        {
-            if (m_CamParser != null)
-            {
-                PanTileWorking = true;
-                m_CamParser.PanTiltDownRight(moveSpeed);
-            }
-        }
+        public void PanTiltUpRight(short moveSpeed) => StartPanTilt(p => p.PanTiltUpRight(moveSpeed));
+
+        public void PanTiltDownLeft(short moveSpeed) => StartPanTilt(p => p.PanTiltDownLeft(moveSpeed));
+
+        public void PanTiltDownRight(short moveSpeed) => StartPanTilt(p => p.PanTiltDownRight(moveSpeed));
 
         public void PanTiltStop()
         {
@@ -146,41 +110,13 @@ namespace PTZPadController.BusinessLayer
             ZoomWorking = false;
         }
 
-        public void ZoomTele()
-        {
-            if (m_CamParser != null)
-            {
-                ZoomWorking = true;
-                m_CamParser.ZoomTele();
-            }
-        }
+        public void ZoomTele() => StartZoom(p => p.ZoomTele());
 
-        public void ZoomWide()
-        {
-            if (m_CamParser != null)
-            {
-                ZoomWorking = true;
-                m_CamParser.ZoomWide();
-            }
-        }
+        public void ZoomWide() => StartZoom(p => p.ZoomWide());
 
-        public void ZoomTele(short zoomSpeed)
-        {
-            if (m_CamParser != null)
-            {
-                ZoomWorking = true;
-                m_CamParser.ZoomTele(zoomSpeed);
-            }
-        }
+        public void ZoomTele(short zoomSpeed) => StartZoom(p => p.ZoomTele(zoomSpeed));
 
-        public void ZoomWide(short zoomSpeed)
-        {
-            if (m_CamParser != null)
-            {
-                ZoomWorking = true;
-                m_CamParser.ZoomWide(zoomSpeed);
-            }
-        }
+        public void ZoomWide(short zoomSpeed) => StartZoom(p => p.ZoomWide(zoomSpeed));
 
         public void CameraMemoryReset(short memory)
         {
