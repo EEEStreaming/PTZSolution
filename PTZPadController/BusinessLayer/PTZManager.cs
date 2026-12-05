@@ -262,8 +262,66 @@ namespace PTZPadController.BusinessLayer
                     else if (msg.Notification == NotificationSource.PreviewSourceChanged)
                         AtemPreviewSourceChange(msg.Sender, msg.Content);
                 }
+                NotifyLiveTracking();
             }
         }
+
+        #region Live tracking
+        private bool m_LastLiveTracking;
+
+        /// <summary>Live tracking: the program camera is also in preview, so the pad and the mouse drive the camera on air.</summary>
+        public bool IsLiveTracking
+        {
+            get
+            {
+                lock (m_CameraLock)
+                    return CameraProgram != null && CameraPreview == CameraProgram;
+            }
+        }
+
+        /// <summary>
+        /// Enters live tracking by putting the program camera in preview, or leaves it by putting another camera in preview.
+        /// Talks to the ATEM: call it on the UI thread.
+        /// </summary>
+        public void SetLiveTracking(bool enabled)
+        {
+            if (!m_IsStarted || m_AtemHandler == null)
+                return;
+
+            ICameraHandler program;
+            bool live;
+            lock (m_CameraLock)
+            {
+                program = CameraProgram;
+                live = program != null && CameraPreview == program;
+            }
+            if (program == null || live == enabled)
+                return;
+
+            if (enabled)
+                m_AtemHandler.SetPreviewSource(program.CameraName);
+            else if (m_CameraNameList.Count >= 3)
+                m_AtemHandler.NextSwitcherPreview(m_CameraNameList);
+            else
+            {
+                var other = m_CameraList.FirstOrDefault(c => c != program);
+                if (other != null)
+                    m_AtemHandler.SetPreviewSource(other.CameraName);
+            }
+        }
+
+        public void ToggleLiveTracking() => SetLiveTracking(!IsLiveTracking);
+
+        /// <summary>Sends <see cref="NotificationSource.LiveTrackingChanged"/> when live tracking starts or stops.</summary>
+        private void NotifyLiveTracking()
+        {
+            bool live = IsLiveTracking;
+            if (live == m_LastLiveTracking)
+                return;
+            m_LastLiveTracking = live;
+            Messenger.Default.Send(new NotificationMessage<bool>(live, NotificationSource.LiveTrackingChanged));
+        }
+        #endregion
 
         #region Configuration settings
         public void UpdatePresetConfiguration(PresetEventArgs obj)
@@ -516,6 +574,7 @@ namespace PTZPadController.BusinessLayer
                     };
                     Messenger.Default.Send(new NotificationMessage<CameraStatusMessageArgs>(args, NotificationSource.CameraStatusChanged));
                 }
+                NotifyLiveTracking();
             }
 
 

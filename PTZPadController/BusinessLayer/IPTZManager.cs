@@ -17,6 +17,14 @@ namespace PTZPadController.BusinessLayer
 
         public short CameraSensitivity { get; set; }
 
+        /// <summary>The program camera is also in preview: the pad and the mouse drive the camera on air.</summary>
+        public bool IsLiveTracking { get; }
+
+        /// <summary>Puts the program camera in preview (true) or another camera (false). On the UI thread.</summary>
+        void SetLiveTracking(bool enabled);
+
+        void ToggleLiveTracking();
+
         public System.Collections.Generic.List<ICameraHandler> Cameras { get; }
 
         void StartUp();

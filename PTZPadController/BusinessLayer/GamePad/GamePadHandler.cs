@@ -65,17 +65,9 @@ namespace PTZPadController.BusinessLayer
         {
             if (button == ButtonCommand.Down)
             {
+                // Same as the "Live tracking" button of the window: program camera in preview, or back to another camera.
                 if (App.Win != null)
-                {
-                    if (m_PtzManager.CameraPreview == m_PtzManager.CameraProgram)
-                    {
-                        this.CameraNextPreview(button);
-
-                    } else
-                    {
-                        App.Win.Dispatcher.Invoke(() => m_PtzManager.SetSwitcherPreview(m_PtzManager.CameraProgram.CameraName));
-                    }
-                }
+                    App.Win.Dispatcher.Invoke(() => m_PtzManager.ToggleLiveTracking());
             }
         }
 

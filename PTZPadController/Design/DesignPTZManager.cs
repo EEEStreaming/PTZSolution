@@ -20,6 +20,12 @@ namespace PTZPadController.Design
         public List<ICameraHandler> Cameras { get; set; }
         public short CameraSensitivity { get; set; } = 3;
 
+        public bool IsLiveTracking { get; set; }
+
+        public void SetLiveTracking(bool enabled) => IsLiveTracking = enabled;
+
+        public void ToggleLiveTracking() => IsLiveTracking = !IsLiveTracking;
+
         public void AddCameraHandler(ICameraHandler camHandler)
         {
         }
