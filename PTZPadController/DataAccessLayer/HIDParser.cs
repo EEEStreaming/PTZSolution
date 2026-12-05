@@ -23,9 +23,42 @@ namespace PTZPadController.DataAccessLayer
     {
         private const int MAX_SIMULTANEOUS_COMMANDS = 7;
         private IGamePadHandler _PadHandler;
-        private List<HIDGamePadModel> _ConfigGamePad;
+        // Replaced as a whole by SetGamePads (settings window) while the HID thread reads it.
+        private volatile List<HIDGamePadModel> _ConfigGamePad;
         private TaskCompletionSource<bool> _DisconnectTcs;
         private bool is_connected = false;
+        private readonly object _KnownDevicesLock = new object();
+        private readonly List<string> _KnownDevices = new List<string>();
+        private volatile bool _CommandsSuspended;
+
+        public event EventHandler<GamePadControlEventArgs> ControlChanged;
+
+        public IReadOnlyList<string> KnownDevices
+        {
+            get
+            {
+                lock (_KnownDevicesLock)
+                    return _KnownDevices.ToList();
+            }
+        }
+
+        public bool CommandsSuspended { get => _CommandsSuspended; set => _CommandsSuspended = value; }
+
+        public void SetGamePads(List<HIDGamePadModel> gamePads)
+        {
+            _ConfigGamePad = new List<HIDGamePadModel>(gamePads ?? new List<HIDGamePadModel>());
+        }
+
+        private void AddKnownDevice(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+                return;
+            lock (_KnownDevicesLock)
+            {
+                if (!_KnownDevices.Contains(name))
+                    _KnownDevices.Add(name);
+            }
+        }
         /// <inheritdoc />
         public string Description =>
             "Configuration of controllers in a dependency injection scenario.";
@@ -65,6 +98,8 @@ namespace PTZPadController.DataAccessLayer
                             logBuilder.AppendLine();
 
                         var device = change.Current;
+                        if (change.Reason == ChangeReason.Add)
+                            AddKnownDevice(device.Name);
                         var padCfg = _ConfigGamePad.FirstOrDefault(g => g.HidDeviceName == device.Name);
                         if (padCfg != null)
                         {
@@ -124,6 +159,27 @@ namespace PTZPadController.DataAccessLayer
                     }
                     foreach (var group in changes.GroupBy(c => c.Control.Device))
                     {
+                        // Settings window: shows the control used, even on a pad not configured yet.
+                        AddKnownDevice(group.Key.Name);
+                        var controlChanged = ControlChanged;
+                        if (controlChanged != null)
+                        {
+                            foreach (var change in group)
+                            {
+                                try
+                                {
+                                    controlChanged(this, new GamePadControlEventArgs(group.Key.Name, change.Control.Name,
+                                        GamePadMapping.ControlOf(change.Control.Name), change.Value));
+                                }
+                                catch (Exception ex)
+                                {
+                                    logger.Error(ex, "HID Parser control changed handler failed");
+                                }
+                            }
+                        }
+                        if (_CommandsSuspended)
+                            continue;
+
                         var padCfg = _ConfigGamePad.FirstOrDefault(g => g.HidDeviceName == group.Key.Name);
                         if (padCfg!= null)
                         {
@@ -323,7 +379,7 @@ namespace PTZPadController.DataAccessLayer
         public void Initialize(List<HIDGamePadModel> gamePads, IGamePadHandler padHandler)
         {
             _PadHandler = padHandler;
-            _ConfigGamePad = gamePads;
+            _ConfigGamePad = new List<HIDGamePadModel>(gamePads ?? new List<HIDGamePadModel>());
         }
 
         private static void ConfigureServices(IServiceCollection services) =>

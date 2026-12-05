@@ -109,6 +109,14 @@ namespace PTZPadController
         }
         #endregion
 
+        private void GamePadSettings_Click(object sender, RoutedEventArgs e)
+        {
+            if (!SimpleIoc.Default.IsRegistered<IHIDParser>())
+                return;
+            var viewModel = new ViewModel.GamePadSettingsViewModel(SimpleIoc.Default.GetInstance<IPTZManager>(), SimpleIoc.Default.GetInstance<IHIDParser>());
+            new GamePadSettingsWindow(viewModel) { Owner = this }.ShowDialog();
+        }
+
         private void About_Click(object sender, RoutedEventArgs e)
         {
             string commit = string.IsNullOrEmpty(AppVersion.Commit) ? "" : $"\nBuild : {AppVersion.Commit}";

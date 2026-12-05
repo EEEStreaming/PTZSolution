@@ -119,6 +119,10 @@ namespace PTZPadController.ViewModel
             var hidParser = new HIDParser();
            
             hidParser.Initialize(cfg.GamePads, pad);
+            // Settings window of the pads: controls used and mapping changes.
+            if (SimpleIoc.Default.IsRegistered<IHIDParser>())
+                SimpleIoc.Default.Unregister<IHIDParser>();
+            SimpleIoc.Default.Register<IHIDParser>(() => hidParser);
             pad.Initialize(hidParser, ptzManager, cfg.CamSpeed);
             ptzManager.AddGamePad(pad);
         }

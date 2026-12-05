@@ -69,5 +69,11 @@ namespace PTZPadController.BusinessLayer
         void AddGamePad(IGamePadHandler pad);
         void CameraFocusAutoOnePushSwitchMode();
         ECameraFocusMode GetCameraFocusMode(string name);
+
+        /// <summary>Pads of the configuration (GamePads section).</summary>
+        IReadOnlyList<HIDGamePadModel> GamePads { get; }
+
+        /// <summary>Replaces the commands of a pad and saves the configuration. Returns the new list of the pads.</summary>
+        List<HIDGamePadModel> SaveGamePadMapping(string deviceName, List<MappCommnadModel> commands);
     }
 }

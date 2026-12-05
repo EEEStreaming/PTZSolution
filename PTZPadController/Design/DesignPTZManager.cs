@@ -185,5 +185,9 @@ namespace PTZPadController.Design
         {
             throw new NotImplementedException();
         }
+
+        public IReadOnlyList<HIDGamePadModel> GamePads { get; } = new List<HIDGamePadModel>();
+
+        public List<HIDGamePadModel> SaveGamePadMapping(string deviceName, List<MappCommnadModel> commands) => new List<HIDGamePadModel>();
     }
 }
