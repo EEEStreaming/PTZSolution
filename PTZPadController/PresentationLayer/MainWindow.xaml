@@ -25,14 +25,21 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
+        <StackPanel Grid.Row="0">
+        <Menu>
+            <MenuItem x:Name="HelpMenu" Header="_Help">
+                <MenuItem Header="_À propos de PTZ Pad Controller" Click="About_Click"/>
+            </MenuItem>
+        </Menu>
         <!-- Simulation mode banner: collapsed (zero height) in studio mode -->
-        <Border x:Name="SimulationBanner" Grid.Row="0" Visibility="Collapsed" Background="#FFE07B00" Padding="8,4">
+        <Border x:Name="SimulationBanner" Visibility="Collapsed" Background="#FFE07B00" Padding="8,4">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Content="Studio virtuel" Padding="8,2" Click="ShowSimulator_Click"/>
                 <TextBlock VerticalAlignment="Center" Foreground="White" FontWeight="Bold" TextWrapping="Wrap"
                            Text="SIMULATION - ATEM et caméras virtuelles"/>
             </DockPanel>
         </Border>
+        </StackPanel>
         <GroupBox Header="Devices" Grid.Row="1" Grid.IsSharedSizeScope="True">
             <UniformGrid Rows="1">
 

@@ -8,6 +8,8 @@
     <SignAssembly>true</SignAssembly>
     <AssemblyOriginatorKeyFile>EEE-Software.snk</AssemblyOriginatorKeyFile>
     <StartupObject>PTZPadController.App</StartupObject>
+    <!-- The version comes from git: see the target SetVersionFromGit -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
@@ -87,5 +89,34 @@
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </None>
   </ItemGroup>
+
+  <!--
+    Version from git, computed at each build: last tag vMAJOR.MINOR + number of commits since that tag.
+    git describe "v2.2-18-g970972a" gives Version 2.2.18 and InformationalVersion 2.2.18+970972a
+    ("-dirty" when built with uncommitted changes). A new major or minor version: tag the commit (git tag v2.3).
+    Without git or without tag, the version stays 0.0.0 and shows "+nogit".
+  -->
+  <Target Name="SetVersionFromGit" BeforeTargets="GetAssemblyVersion;GenerateAssemblyInfo">
+    <Exec Command="git describe --tags --long --match &quot;v[0-9]*&quot; --dirty" WorkingDirectory="$(MSBuildProjectDirectory)"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="GitDescribe" />
+      <Output TaskParameter="ExitCode" PropertyName="GitDescribeExitCode" />
+    </Exec>
+    <PropertyGroup>
+      <GitVersionPattern>^v(\d+)\.(\d+)(?:\.\d+)*-(\d+)-g([0-9a-f]+)(-dirty)?$</GitVersionPattern>
+      <GitDescribe Condition="'$(GitDescribeExitCode)' != '0'"></GitDescribe>
+      <GitVersionMatch>false</GitVersionMatch>
+      <GitVersionMatch Condition="'$(GitDescribe)' != '' And $([System.Text.RegularExpressions.Regex]::IsMatch('$(GitDescribe)', '$(GitVersionPattern)'))">true</GitVersionMatch>
+      <VersionPrefix Condition="'$(GitVersionMatch)' == 'true'">$([System.Text.RegularExpressions.Regex]::Replace('$(GitDescribe)', '$(GitVersionPattern)', '$1.$2.$3'))</VersionPrefix>
+      <GitVersionSuffix Condition="'$(GitVersionMatch)' == 'true'">$([System.Text.RegularExpressions.Regex]::Replace('$(GitDescribe)', '$(GitVersionPattern)', '$4$5'))</GitVersionSuffix>
+      <VersionPrefix Condition="'$(GitVersionMatch)' != 'true'">0.0.0</VersionPrefix>
+      <GitVersionSuffix Condition="'$(GitVersionMatch)' != 'true'">nogit</GitVersionSuffix>
+      <Version>$(VersionPrefix)</Version>
+      <AssemblyVersion>$(VersionPrefix).0</AssemblyVersion>
+      <FileVersion>$(VersionPrefix).0</FileVersion>
+      <InformationalVersion>$(VersionPrefix)+$(GitVersionSuffix)</InformationalVersion>
+    </PropertyGroup>
+    <Message Importance="high" Text="PTZPadController version $(InformationalVersion)" />
+  </Target>
 
 </Project>
