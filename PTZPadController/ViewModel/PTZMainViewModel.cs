@@ -200,13 +200,17 @@ namespace PTZPadController.ViewModel
 
         public ObservableCollection<CameraViewModel> Cameras { get; set; }
 
+        /// <summary>Pan/tilt with the mouse, held on the center button of the pad.</summary>
+        public IMouseHandler MouseControl { get; }
+
         /// <summary>
         /// Initializes a new instance of the PTZMainViewModel class.
         /// </summary>
         public PTZMainViewModel(IPTZManager manager)
         {
             m_PtzManager = manager;
-            CameraUp = new RelayCommand(CameraUpExecute);
+            MouseControl = new MouseHandler(manager);
+            CameraUp =new RelayCommand(CameraUpExecute);
             CameraUpLeft = new RelayCommand(CameraUpLeftExecute);
             CameraUpRight = new RelayCommand(CameraUpRightExecute);
             CameraDown = new RelayCommand(CameraDownExecute);
