@@ -173,13 +173,18 @@ namespace PTZPadController.DataAccessLayer
         private const byte PanLeft = 0x01, PanRight = 0x02, PanStop = 0x03;
         private const byte TiltUp = 0x01, TiltDown = 0x02, TiltStop = 0x03;
 
-        private byte ConvertMoveSpeed(short moveSpeed, bool pan)
+        /// <summary>
+        /// Pan speed 0x01-0x18, tilt speed 0x01-0x14 (PTC-140 VISCA commands), from a speed of 0..10.
+        /// 0x00 is out of range: the camera refuses the move, so the lowest speed is 0x01. Speed 0 happens
+        /// when the program camera is moved with the sensitivity axis at its minimum.
+        /// </summary>
+        public byte ConvertMoveSpeed(short moveSpeed, bool pan)
         {
             double doubleSpeed = moveSpeed > 10 ? 10 : moveSpeed < 0 ? 0 : moveSpeed;
             short max = pan ? (short)0x18 : (short)0x14;
 
             byte byteSpeed = (byte) (doubleSpeed * max/10.0);
-            return byteSpeed;
+            return Math.Max((byte)0x01, byteSpeed);
         }
 
         private void PanTiltDrive(short moveSpeed, byte panDirection, byte tiltDirection, [CallerMemberName] string command = "")
