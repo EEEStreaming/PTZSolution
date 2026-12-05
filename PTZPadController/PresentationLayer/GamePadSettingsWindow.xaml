@@ -7,11 +7,11 @@
         <StackPanel DockPanel.Dock="Top">
             <TextBlock Text="Manette" FontWeight="Bold"/>
             <ComboBox x:Name="DeviceList" ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}" Margin="0,4,0,6"/>
-            <TextBlock TextWrapping="Wrap" Foreground="DimGray" Margin="0,0,0,8"
+            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,8"
                        Text="Actionne un bouton ou un axe de la manette : sa ligne est surlignée. Choisis ensuite la commande. Une nouvelle manette apparaît dans la liste dès qu'un de ses boutons est actionné. La manette n'envoie aucune commande tant que cette fenêtre est ouverte."/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
-            <TextBlock Text="{Binding Error}" Foreground="Firebrick" TextWrapping="Wrap" Margin="0,6,0,0"/>
+            <TextBlock Text="{Binding Error}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
                 <Button x:Name="SaveButton" Content="Enregistrer" IsDefault="True" MinWidth="90" Padding="8,3" Margin="0,0,8,0" Click="Save_Click"/>
                 <Button Content="Annuler" IsCancel="True" MinWidth="90" Padding="8,3"/>
@@ -24,14 +24,21 @@
                 <Style TargetType="DataGridRow">
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding IsLastUsed}" Value="True">
-                            <Setter Property="Background" Value="#FFFFE58A"/>
+                            <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}"/>
                             <Setter Property="FontWeight" Value="Bold"/>
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
             </DataGrid.RowStyle>
             <DataGrid.Columns>
-                <DataGridTextColumn Header="Contrôle" Binding="{Binding Name}" IsReadOnly="True" Width="Auto" MinWidth="90"/>
+                <DataGridTextColumn Header="Contrôle" Binding="{Binding Name}" IsReadOnly="True" Width="Auto" MinWidth="90">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="VerticalAlignment" Value="Center"/>
+                            <Setter Property="Margin" Value="4,0"/>
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
                 <DataGridTemplateColumn Header="Valeur" IsReadOnly="True" Width="70">
                     <DataGridTemplateColumn.CellTemplate>
                         <DataTemplate>

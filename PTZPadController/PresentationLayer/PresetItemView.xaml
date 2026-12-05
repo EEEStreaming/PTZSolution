@@ -12,7 +12,7 @@
         <ListBox x:Key="PopupView" MaxHeight="400" MaxWidth="500">
             <ListBox.ItemTemplate>
                 <DataTemplate>
-                    <Border BorderBrush="Black" BorderThickness="1" Margin="5" Background="White" ToolTip="{Binding Path=Key}">
+                    <Border BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" BorderThickness="1" Margin="5" Background="{DynamicResource ControlFillColorDefaultBrush}" ToolTip="{Binding Path=Key}">
                         <Border.BitmapEffect>
                             <DropShadowBitmapEffect Color="Black" Direction="315" ShadowDepth="5" Softness="0.25" Opacity="0.5"/>
                         </Border.BitmapEffect>
@@ -33,8 +33,8 @@
             </ListBox.ItemsPanel>
         </ListBox>
     </UserControl.Resources>
-    <Button>
-        <Viewbox HorizontalAlignment="Stretch" Stretch="Fill">
+    <Button HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+        <Viewbox HorizontalAlignment="Stretch" Stretch="Uniform">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
