@@ -193,5 +193,16 @@ namespace PTZPadController.Design
         public SpeedSettings Speeds { get; } = new SpeedSettings();
 
         public void SaveLiveZoomSpeed(short factorPercent, short min) { }
+
+        public string ActiveProfile => ProfileStore.DefaultName;
+
+        public IReadOnlyList<string> Profiles { get; } = new List<string> { ProfileStore.DefaultName };
+
+        public string CheckNewProfileName(string name) => null;
+
+        public void CreateProfile(string name) { }
+
+        public void SwitchProfile(string name) { }
+
     }
 }
