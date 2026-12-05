@@ -442,6 +442,21 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
+                <Button x:Name="LiveTrackingButton" Grid.Column="0" Command="{Binding ToggleLiveTracking}" Margin="3" Padding="10,4" FontWeight="Bold"
+                        ToolTip="Piloter la caméra program (elle passe aussi en preview). Recliquer remet une autre caméra en preview.">
+                    <Button.Style>
+                        <Style TargetType="Button">
+                            <Setter Property="Content" Value="LIVE TRACKING"/>
+                            <Setter Property="Background" Value="AliceBlue"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsLiveTracking}" Value="True">
+                                    <Setter Property="Content" Value="● LIVE TRACKING"/>
+                                    <Setter Property="Background" Value="#FFF79490"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
                 <TextBlock Grid.Column="1" Text="Vitesse" VerticalAlignment="Center" Margin="3,0,6,0"/>
                 <Slider x:Name="SensitivitySlider" Grid.Column="2" Minimum="0" Maximum="10" TickFrequency="1" IsSnapToTickEnabled="True"
                         TickPlacement="BottomRight" VerticalAlignment="Center" Value="{Binding CameraSensitivity, Mode=TwoWay}"

@@ -229,6 +229,29 @@ namespace PTZPadController.ViewModel
             RaisePropertyChanged("CameraSensitivity");
         }
 
+        private bool _IsLiveTracking;
+
+        /// <summary>The program camera is also in preview: the pad drives the camera on air.</summary>
+        public bool IsLiveTracking
+        {
+            get { return _IsLiveTracking; }
+            private set
+            {
+                if (_IsLiveTracking == value) return;
+                _IsLiveTracking = value;
+                RaisePropertyChanged("IsLiveTracking");
+            }
+        }
+
+        /// <summary>Button "Live tracking": program camera in preview, or back to another camera.</summary>
+        public ICommand ToggleLiveTracking { get; }
+
+        private void LiveTrackingNotification(NotificationMessage<bool> msg)
+        {
+            if (msg.Notification == NotificationSource.LiveTrackingChanged)
+                IsLiveTracking = msg.Content;
+        }
+
         /// <summary>Pan/tilt with the mouse, held on the center button of the pad.</summary>
         public IMouseHandler MouseControl { get; }
 
@@ -283,6 +306,8 @@ namespace PTZPadController.ViewModel
             MessengerInstance.Register<PresetStatusEnum>(this, PresetStatusNotification);
             MessengerInstance.Register<NotificationMessage<IGamePadHandler>>(this, GamePadNotification);
             MessengerInstance.Register<NotificationMessage<short>>(this, CameraSensitivityNotification);
+            MessengerInstance.Register<NotificationMessage<bool>>(this, LiveTrackingNotification);
+            ToggleLiveTracking = new RelayCommand(() => m_PtzManager.ToggleLiveTracking());
             _CameraSensitivity = m_PtzManager.CameraSensitivity;
 
 
