@@ -38,6 +38,7 @@ namespace PTZPadController
         {
             InitializeComponent();
             App.Win = this;
+            Title += " v" + AppVersion.Number;
 
             if (StartupOptions.Current.IsSimulation)
             {
@@ -107,6 +108,13 @@ namespace PTZPadController
             }
         }
         #endregion
+
+        private void About_Click(object sender, RoutedEventArgs e)
+        {
+            string commit = string.IsNullOrEmpty(AppVersion.Commit) ? "" : $"\nBuild : {AppVersion.Commit}";
+            MessageBox.Show(this, $"PTZ Pad Controller\nVersion {AppVersion.Number}{commit}", "À propos",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
 
         private void ShowSimulator_Click(object sender, RoutedEventArgs e)
         {
