@@ -43,7 +43,8 @@ namespace PTZPadController.BusinessLayer
         private ZoomCommand m_LastZoom;
 
         private short m_CameraSensitivity;
-        private SpeedSettings m_SpeedSettings = new SpeedSettings();
+        // Replaced as a whole from the settings window while the HID thread reads it.
+        private volatile SpeedSettings m_SpeedSettings = new SpeedSettings();
 
         // Serializes the pad commands (HID thread) and the ATEM source changes (UI thread):
         // CameraPreview/CameraProgram and the moving state of the cameras must not change in the middle of a command.
@@ -420,6 +421,24 @@ namespace PTZPadController.BusinessLayer
             ConfigurationFileParser.SaveConfiguration(m_Configuration, m_ConfigurationFile);
             PTZLogger.Log.Info("Pad mapping of '{0}' saved: {1} commands", deviceName, pad.MappedCommands.Count);
             return pads;
+        }
+
+        /// <summary>Speed settings in use (CamSpeed section).</summary>
+        public SpeedSettings Speeds => m_SpeedSettings;
+
+        /// <summary>
+        /// Zoom speed of the program camera in live tracking: sensitivity x <paramref name="factorPercent"/> / 100,
+        /// at least <paramref name="min"/>. Used at once and saved in the CamSpeed section.
+        /// </summary>
+        public void SaveLiveZoomSpeed(short factorPercent, short min)
+        {
+            var camSpeed = new Dictionary<string, short>(m_Configuration.CamSpeed ?? new Dictionary<string, short>());
+            camSpeed[SpeedSettings.LiveZoomFactorPercentKey] = Math.Max((short)0, factorPercent);
+            camSpeed[SpeedSettings.LiveZoomMinKey] = Math.Clamp(min, (short)0, SpeedSettings.MaxSpeed);
+            m_Configuration.CamSpeed = camSpeed;
+            m_SpeedSettings = SpeedSettings.FromConfiguration(camSpeed);
+            ConfigurationFileParser.SaveConfiguration(m_Configuration, m_ConfigurationFile);
+            PTZLogger.Log.Info("Live zoom speed saved: factor {0}%, min {1}", m_SpeedSettings.LiveZoomFactorPercent, m_SpeedSettings.LiveZoomMin);
         }
         #endregion
 

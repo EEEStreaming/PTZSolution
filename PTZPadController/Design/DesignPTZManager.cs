@@ -189,5 +189,9 @@ namespace PTZPadController.Design
         public IReadOnlyList<HIDGamePadModel> GamePads { get; } = new List<HIDGamePadModel>();
 
         public List<HIDGamePadModel> SaveGamePadMapping(string deviceName, List<MappCommnadModel> commands) => new List<HIDGamePadModel>();
+
+        public SpeedSettings Speeds { get; } = new SpeedSettings();
+
+        public void SaveLiveZoomSpeed(short factorPercent, short min) { }
     }
 }

@@ -55,7 +55,7 @@
         <StackPanel Grid.Row="0">
         <Menu>
             <MenuItem x:Name="SettingsMenu" Header="_Settings">
-                <MenuItem Header="_Gamepads..." Click="GamePadSettings_Click"/>
+                <MenuItem Header="_Gamepads and speeds..." Click="GamePadSettings_Click"/>
             </MenuItem>
             <MenuItem x:Name="HelpMenu" Header="_Help">
                 <MenuItem Header="_About PTZ Pad Controller" Click="About_Click"/>
