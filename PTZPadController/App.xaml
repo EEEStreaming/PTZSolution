@@ -3,8 +3,12 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:PTZPadController"
              xmlns:vm="clr-namespace:PTZPadController.ViewModel"
-             StartupUri="PresentationLayer\MainWindow.xaml" ShutdownMode="OnMainWindowClose" Exit="Application_Exit" Startup="Application_Startup">
+             ThemeMode="System" StartupUri="PresentationLayer\MainWindow.xaml" ShutdownMode="OnMainWindowClose" Exit="Application_Exit" Startup="Application_Startup">
     <Application.Resources>
         <vm:ViewModelLocator x:Key="Locator"/>
+        <!-- Tally colors of the studio (ATEM): the same in the light and the dark theme -->
+        <SolidColorBrush x:Key="TallyPreviewBrush" Color="#FF1E9E4A"/>
+        <SolidColorBrush x:Key="TallyProgramBrush" Color="#FFD13438"/>
+        <SolidColorBrush x:Key="TallyTextBrush" Color="White"/>
     </Application.Resources>
 </Application>
