@@ -11,6 +11,8 @@ namespace PTZPadController.BusinessLayer
 
         public bool PanTileWorking { get; }
         public bool ZoomWorking { get; }
+        /// <summary>Last known zoom position of the camera (0 = wide), null when unknown.</summary>
+        public int? ZoomPosition { get; }
         void Initialize(ICameraParser camParser);
         void Tally(bool ledRed, bool ledGreen);
         Task ConnectTo();

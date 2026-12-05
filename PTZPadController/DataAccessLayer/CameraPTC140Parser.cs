@@ -39,10 +39,33 @@ namespace PTZPadController.DataAccessLayer
 
 
         #region CompletionMessage and Gets
+        private int? m_ZoomPosition;
+
+        /// <summary>Last zoom position answered by the camera (0 = wide), null until the first answer.</summary>
+        public int? ZoomPosition
+        {
+            get => m_ZoomPosition;
+            private set
+            {
+                if (m_ZoomPosition == value)
+                    return;
+                m_ZoomPosition = value;
+                NotifyPropertyChanged(nameof(ZoomPosition));
+            }
+        }
+
         public void CompletionMessage(string message)
         {
-            PTZLogger.Log.Info("CompletionMessage {0} Message reçu {1}", CameraName, message);
             var kind = ClassifyReply(message);
+            if (kind == CameraReplyKind.Other && TryParseZoomPosition(message, out var zoomPosition))
+            {
+                // Inquiry answers can be frequent (zoom tracking): not worth an Info line each.
+                PTZLogger.Log.Debug("CompletionMessage {0} zoom position {1}", CameraName, zoomPosition);
+                ZoomPosition = zoomPosition;
+                return;
+            }
+
+            PTZLogger.Log.Info("CompletionMessage {0} Message reçu {1}", CameraName, message);
             switch (kind)
             {
                 case CameraReplyKind.Ok:
@@ -100,6 +123,40 @@ namespace PTZPadController.DataAccessLayer
             }
         }
 
+        /// <summary>Parses the hex bytes "00-LL-90-50-..." of a reply received from the socket. Null if malformed.</summary>
+        private static byte[] ParseReplyBytes(string message)
+        {
+            try
+            {
+                return message.Split('-').Select(h => Convert.ToByte(h, 16)).ToArray();
+            }
+            catch (Exception ex) when (ex is FormatException || ex is OverflowException || ex is ArgumentException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Answer to the zoom position inquiry (81 09 04 47 FF): 90 50 0p 0q 0r 0s FF, position pqrs.
+        /// Only the zoom position is inquired with a 4-nibble answer, so such an answer is a zoom position.
+        /// </summary>
+        public static bool TryParseZoomPosition(string message, out int position)
+        {
+            position = 0;
+            var bytes = ParseReplyBytes(message);
+            if (bytes == null || bytes.Length != 9 || bytes[0] != 0x00 || bytes[1] != 0x09
+                || bytes[2] != 0x90 || bytes[3] != 0x50 || bytes[8] != 0xFF)
+                return false;
+
+            for (int i = 4; i < 8; i++)
+            {
+                if (bytes[i] > 0x0F)
+                    return false;
+                position = (position << 4) | bytes[i];
+            }
+            return true;
+        }
+
         //public void FocusMode()
         //{
         //    PTZLogger.Log.Info("FocusMode()");
@@ -150,8 +207,12 @@ namespace PTZPadController.DataAccessLayer
             frame[0] = 0x00;
             frame[1] = (byte)frame.Length;
             command.CopyTo(frame, 2);
-            m_SocketClient.SendData(frame);
+            // The pad thread, the UI thread and the zoom position tracking send to the same socket.
+            lock (m_SendLock)
+                m_SocketClient.SendData(frame);
         }
+
+        private readonly object m_SendLock = new object();
         #endregion
 
         /// <summary>
@@ -270,6 +331,9 @@ namespace PTZPadController.DataAccessLayer
             PTZLogger.Log.Info("ZoomWide({0}) -> {1}", zoomSpeed, speed);
             Zoom(speed);
         }
+
+        /// <summary>Asks the zoom position: the answer updates <see cref="ZoomPosition"/>.</summary>
+        public void InquireZoomPosition() => Send(0x81, 0x09, 0x04, 0x47, 0xFF);
         #endregion
 
         #region Focus

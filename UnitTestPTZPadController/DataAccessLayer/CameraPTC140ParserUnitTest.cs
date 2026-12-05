@@ -115,6 +115,7 @@ namespace UnitTestPTZPadController.DataAccessLayer
             yield return Case("ZoomWide", c => c.ZoomWide(), 0x00, 0x08, 0x81, 0x01, 0x04, 0x07, 0x03, 0xFF);
             yield return Case("ZoomTeleSpeed", c => c.ZoomTele(7), 0x00, 0x08, 0x81, 0x01, 0x04, 0x07, 0x2A, 0xFF);
             yield return Case("ZoomWideSpeed", c => c.ZoomWide(3), 0x00, 0x08, 0x81, 0x01, 0x04, 0x07, 0x34, 0xFF);
+            yield return Case("ZoomPositionInquiry", c => c.InquireZoomPosition(), 0x00, 0x07, 0x81, 0x09, 0x04, 0x47, 0xFF);
             yield return Case("MemoryReset", c => c.CameraMemoryReset(3), 0x00, 0x09, 0x81, 0x01, 0x04, 0x3F, 0x00, 0x03, 0xFF);
             yield return Case("MemorySet", c => c.CameraMemorySet(20), 0x00, 0x09, 0x81, 0x01, 0x04, 0x3F, 0x01, 0x0F, 0xFF);
             yield return Case("MemoryRecall", c => c.CameraMemoryRecall(-2), 0x00, 0x09, 0x81, 0x01, 0x04, 0x3F, 0x02, 0x00, 0xFF);
@@ -162,6 +163,43 @@ namespace UnitTestPTZPadController.DataAccessLayer
         {
             // The error checks compared with "00-08-..." while an error reply is 6 bytes long ("00-06-..."), so they never matched.
             Assert.AreEqual(expected, CameraPTC140Parser.ClassifyReply(message));
+        }
+    }
+
+    public class CameraPTC140ParserZoomPositionUnitTest
+    {
+        [TestCase("00-09-90-50-00-00-00-00-FF", 0)]
+        [TestCase("00-09-90-50-04-00-00-00-FF", 0x4000)]
+        [TestCase("00-09-90-50-01-02-03-04-FF", 0x1234)]
+        public void ZoomPositionAnswerIsParsed(string message, int expected)
+        {
+            Assert.IsTrue(CameraPTC140Parser.TryParseZoomPosition(message, out var position));
+            Assert.AreEqual(expected, position);
+        }
+
+        [TestCase("00-06-90-50-02-FF")]          // focus mode answer
+        [TestCase("00-08-90-41-FF-90-51-FF")]    // ACK + completion
+        [TestCase("00-09-90-50-10-00-00-00-FF")] // not a nibble
+        [TestCase("00-09-90-60-00-00-00-00-FF")]
+        [TestCase("garbage")]
+        public void OtherRepliesAreNotAZoomPosition(string message)
+        {
+            Assert.IsFalse(CameraPTC140Parser.TryParseZoomPosition(message, out _));
+        }
+
+        [Test]
+        public void CompletionMessageUpdatesTheZoomPositionAndNotifies()
+        {
+            var camera = new CameraPTC140Parser();
+            var changed = new List<string>();
+            camera.PropertyChanged += (s, e) => changed.Add(e.PropertyName);
+            Assert.IsNull(camera.ZoomPosition, "unknown before the first answer");
+
+            camera.CompletionMessage("00-09-90-50-02-00-00-00-FF");
+            camera.CompletionMessage("00-08-90-41-FF-90-51-FF");
+
+            Assert.AreEqual(0x2000, camera.ZoomPosition);
+            CollectionAssert.AreEqual(new[] { nameof(CameraPTC140Parser.ZoomPosition) }, changed);
         }
     }
 
