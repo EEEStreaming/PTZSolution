@@ -18,6 +18,7 @@ namespace UnitTestPTZPadController.BusinessLayer
         public PTZManager Manager { get; }
         public List<ICameraHandler> Cameras { get; }
         public ISwitcherHandler Switcher { get; }
+        public IGamePadHandler Pad { get; }
         public ConfigurationModel Configuration { get; }
         public string ConfigurationFile { get; }
 
@@ -57,11 +58,13 @@ namespace UnitTestPTZPadController.BusinessLayer
             Switcher.GetCameraPreviewName().Returns(names[previewIndex]);
             Switcher.GetCameraProgramName().Returns(names[programIndex]);
             Manager.SetSwitcherHandler(Switcher);
-            Manager.AddGamePad(Substitute.For<IGamePadHandler>());
+            Pad = Substitute.For<IGamePadHandler>();
+            Manager.AddGamePad(Pad);
 
             Manager.StartUp();
             foreach (var cam in Cameras)
                 cam.ClearReceivedCalls();
+            Pad.ClearReceivedCalls();
         }
 
         public void ShutDown()

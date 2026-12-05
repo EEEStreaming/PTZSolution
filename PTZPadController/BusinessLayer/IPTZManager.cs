@@ -81,5 +81,21 @@ namespace PTZPadController.BusinessLayer
 
         /// <summary>Sets and saves the zoom speed of the program camera in live tracking (factor in percent of the sensitivity, lowest speed).</summary>
         void SaveLiveZoomSpeed(short factorPercent, short min);
+
+        /// <summary>Name of the profile in use ("Default" for the configuration file).</summary>
+        string ActiveProfile { get; }
+
+        /// <summary>"Default" first, then the profiles of the Profiles folder.</summary>
+        IReadOnlyList<string> Profiles { get; }
+
+        /// <summary>Why a name cannot be the name of a new profile, null when it can.</summary>
+        string CheckNewProfileName(string name);
+
+        /// <summary>Creates a profile with the settings in use (speeds and pad mapping) and switches to it.</summary>
+        void CreateProfile(string name);
+
+        /// <summary>Uses the speeds and the pad mapping of a profile at once.</summary>
+        void SwitchProfile(string name);
+
     }
 }

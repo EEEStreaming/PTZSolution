@@ -35,6 +35,12 @@ namespace PTZPadController.BusinessLayer
         private bool m_IsStarted;
         private IGamePadHandler m_PadHandler;
 
+        // User profiles: speeds and pad mapping. "Default" is the configuration file.
+        private ProfileStore m_Profiles;
+        private string m_ProfileName = ProfileStore.DefaultName;
+        // Replaced as a whole when saved or switched while the HID thread reads it.
+        private volatile ProfileModel m_Profile = new ProfileModel();
+
         private Object _PresetState;
         private PresetStatusEnum _PresetStatus;
         private CancellationTokenSource _PresetCancellationToken;
@@ -169,7 +175,9 @@ namespace PTZPadController.BusinessLayer
                 m_Initialized = true;
                 m_Configuration = cfg;
                 m_ConfigurationFile = configurationFile;
-                m_SpeedSettings = SpeedSettings.FromConfiguration(cfg.CamSpeed);
+                m_Profiles = new ProfileStore(configurationFile);
+                LoadProfile(m_Profiles.ReadActive());
+                PTZLogger.Log.Info("Profile {0} in use", m_ProfileName);
 
                 m_CameraNameList = new List<string>();
 
@@ -198,7 +206,12 @@ namespace PTZPadController.BusinessLayer
         public void AddGamePad(IGamePadHandler pad)
         {
             if (!m_IsStarted)
+            {
                 m_PadHandler = pad;
+                // The pad starts with the speeds and the mapping of the active profile.
+                if (m_Initialized)
+                    pad?.ApplyProfile(m_Profile.CamSpeed, m_Profile.GamePads);
+            }
         }
 
         public void ShutDown()
@@ -397,12 +410,12 @@ namespace PTZPadController.BusinessLayer
             return null;
         }
 
-        /// <summary>Pads of the configuration (GamePads section).</summary>
-        public IReadOnlyList<HIDGamePadModel> GamePads => m_Configuration?.GamePads ?? new List<HIDGamePadModel>();
+        /// <summary>Pads of the active profile (GamePads section).</summary>
+        public IReadOnlyList<HIDGamePadModel> GamePads => m_Profile.GamePads;
 
         /// <summary>
         /// Replaces the commands of the pad <paramref name="deviceName"/> (added when it is not configured yet)
-        /// and saves the configuration file. Returns the new list of the pads, for the HID parser.
+        /// and saves the active profile. Returns the new list of the pads, for the HID parser.
         /// </summary>
         public List<HIDGamePadModel> SaveGamePadMapping(string deviceName, List<MappCommnadModel> commands)
         {
@@ -410,35 +423,122 @@ namespace PTZPadController.BusinessLayer
                 throw new ArgumentException("No pad name", nameof(deviceName));
 
             // A new list and a new pad: the HID thread may read the old ones at the same time.
-            var pads = new List<HIDGamePadModel>(m_Configuration.GamePads ?? new List<HIDGamePadModel>());
+            var pads = new List<HIDGamePadModel>(m_Profile.GamePads);
             var pad = new HIDGamePadModel { HidDeviceName = deviceName, MappedCommands = commands ?? new List<MappCommnadModel>() };
             int index = pads.FindIndex(p => p.HidDeviceName == deviceName);
             if (index >= 0)
                 pads[index] = pad;
             else
                 pads.Add(pad);
-            m_Configuration.GamePads = pads;
-            ConfigurationFileParser.SaveConfiguration(m_Configuration, m_ConfigurationFile);
-            PTZLogger.Log.Info("Pad mapping of '{0}' saved: {1} commands", deviceName, pad.MappedCommands.Count);
+            m_Profile = new ProfileModel { CamSpeed = m_Profile.CamSpeed, GamePads = pads };
+            SaveProfile();
+            PTZLogger.Log.Info("Pad mapping of '{0}' saved in the profile {1}: {2} commands", deviceName, m_ProfileName, pad.MappedCommands.Count);
             return pads;
         }
 
-        /// <summary>Speed settings in use (CamSpeed section).</summary>
+        /// <summary>Speed settings in use (CamSpeed section of the active profile).</summary>
         public SpeedSettings Speeds => m_SpeedSettings;
 
         /// <summary>
         /// Zoom speed of the program camera in live tracking: sensitivity x <paramref name="factorPercent"/> / 100,
-        /// at least <paramref name="min"/>. Used at once and saved in the CamSpeed section.
+        /// at least <paramref name="min"/>. Used at once and saved in the active profile.
         /// </summary>
         public void SaveLiveZoomSpeed(short factorPercent, short min)
         {
-            var camSpeed = new Dictionary<string, short>(m_Configuration.CamSpeed ?? new Dictionary<string, short>());
+            var camSpeed = new Dictionary<string, short>(m_Profile.CamSpeed);
             camSpeed[SpeedSettings.LiveZoomFactorPercentKey] = Math.Max((short)0, factorPercent);
             camSpeed[SpeedSettings.LiveZoomMinKey] = Math.Clamp(min, (short)0, SpeedSettings.MaxSpeed);
-            m_Configuration.CamSpeed = camSpeed;
+            m_Profile = new ProfileModel { CamSpeed = camSpeed, GamePads = m_Profile.GamePads };
             m_SpeedSettings = SpeedSettings.FromConfiguration(camSpeed);
-            ConfigurationFileParser.SaveConfiguration(m_Configuration, m_ConfigurationFile);
-            PTZLogger.Log.Info("Live zoom speed saved: factor {0}%, min {1}", m_SpeedSettings.LiveZoomFactorPercent, m_SpeedSettings.LiveZoomMin);
+            SaveProfile();
+            PTZLogger.Log.Info("Live zoom speed saved in the profile {0}: factor {1}%, min {2}", m_ProfileName, m_SpeedSettings.LiveZoomFactorPercent, m_SpeedSettings.LiveZoomMin);
+        }
+        #endregion
+
+        #region User profiles
+        /// <summary>Name of the profile in use ("Default" for the configuration file).</summary>
+        public string ActiveProfile => m_ProfileName;
+
+        /// <summary>"Default" first, then the profiles of the Profiles folder.</summary>
+        public IReadOnlyList<string> Profiles => m_Profiles?.Names ?? new List<string> { ProfileStore.DefaultName };
+
+        /// <summary>Why <paramref name="name"/> cannot be the name of a new profile, null when it can.</summary>
+        public string CheckNewProfileName(string name) => m_Profiles == null ? "No configuration loaded." : m_Profiles.CheckNewName(name);
+
+        /// <summary>Creates a profile with the settings in use (speeds and pad mapping) and switches to it.</summary>
+        public void CreateProfile(string name)
+        {
+            string error = CheckNewProfileName(name);
+            if (error != null)
+                throw new ArgumentException(error, nameof(name));
+            m_Profiles.Save(name, new ProfileModel
+            {
+                CamSpeed = new Dictionary<string, short>(m_Profile.CamSpeed),
+                GamePads = new List<HIDGamePadModel>(m_Profile.GamePads)
+            });
+            PTZLogger.Log.Info("Profile {0} created from the profile {1}", name, m_ProfileName);
+            SwitchProfile(name);
+        }
+
+        /// <summary>
+        /// Uses the speeds and the pad mapping of the profile <paramref name="name"/> at once, and remembers it for
+        /// the next start. The cameras are stopped first: the pad controls may send other commands now.
+        /// </summary>
+        public void SwitchProfile(string name)
+        {
+            if (m_Profiles == null || !m_Profiles.Exists(name))
+                throw new ArgumentException($"No profile \"{name}\"", nameof(name));
+            name = m_Profiles.Names.First(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+
+            CameraPanTiltStop();
+            CameraZoomStop();
+            LoadProfile(name);
+            m_Profiles.WriteActive(name);
+            m_PadHandler?.ApplyProfile(m_Profile.CamSpeed, m_Profile.GamePads);
+            PTZLogger.Log.Info("Profile {0} in use", name);
+            Messenger.Default.Send(new NotificationMessage<IPTZManager>(this, NotificationSource.ProfileChanged));
+        }
+
+        /// <summary>
+        /// Reads the settings of a profile. A key missing from a profile takes its value in the configuration
+        /// file: the pad handler needs every speed of the CamSpeed section.
+        /// </summary>
+        private void LoadProfile(string name)
+        {
+            var camSpeed = new Dictionary<string, short>(m_Configuration.CamSpeed ?? new Dictionary<string, short>());
+            var pads = m_Configuration.GamePads ?? new List<HIDGamePadModel>();
+            if (!ProfileStore.IsDefault(name))
+            {
+                try
+                {
+                    var profile = m_Profiles.Load(name);
+                    foreach (var speed in profile.CamSpeed ?? new Dictionary<string, short>())
+                        camSpeed[speed.Key] = speed.Value;
+                    if (profile.GamePads != null)
+                        pads = profile.GamePads;
+                }
+                catch (Exception ex)
+                {
+                    PTZLogger.Log.Error(ex, "Unable to read the profile {0}: the default settings are used", name);
+                    name = ProfileStore.DefaultName;
+                }
+            }
+            m_ProfileName = name;
+            m_Profile = new ProfileModel { CamSpeed = camSpeed, GamePads = new List<HIDGamePadModel>(pads) };
+            m_SpeedSettings = SpeedSettings.FromConfiguration(camSpeed);
+        }
+
+        /// <summary>Saves the active profile: in the configuration file for "Default", else in its own file.</summary>
+        private void SaveProfile()
+        {
+            if (ProfileStore.IsDefault(m_ProfileName))
+            {
+                m_Configuration.CamSpeed = m_Profile.CamSpeed;
+                m_Configuration.GamePads = m_Profile.GamePads;
+                ConfigurationFileParser.SaveConfiguration(m_Configuration, m_ConfigurationFile);
+            }
+            else
+                m_Profiles.Save(m_ProfileName, m_Profile);
         }
         #endregion
 
