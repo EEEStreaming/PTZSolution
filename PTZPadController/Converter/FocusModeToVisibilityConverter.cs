@@ -12,10 +12,9 @@ namespace PTZPadController.Converter
     {
         public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
         {
-            ECameraFocusMode paramFocus = (ECameraFocusMode)parameter;
-            ECameraFocusMode valueFocus = (ECameraFocusMode)value;
-
-            return valueFocus == paramFocus ? Visibility.Visible : Visibility.Collapsed;
+            // value is null while the focus mode of the camera is unknown.
+            return value is ECameraFocusMode valueFocus && parameter is ECameraFocusMode paramFocus && valueFocus == paramFocus
+                ? Visibility.Visible : Visibility.Collapsed;
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)

@@ -341,10 +341,7 @@ namespace UnitTestPTZPadController.BusinessLayer
             throw new NotImplementedException();
         }
 
-        public ECameraFocusMode FocusMode()
-        {
-            return ECameraFocusMode.Auto;
-        }
+        public ECameraFocusMode? FocusMode => ECameraFocusMode.Auto;
 
         void ICameraHandler.ZoomTele(short zoomSpeed)
         {

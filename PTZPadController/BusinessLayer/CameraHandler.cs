@@ -24,6 +24,8 @@ namespace PTZPadController.BusinessLayer
 
         public int? ZoomPosition { get { return m_CamParser?.ZoomPosition; } }
 
+        public ECameraFocusMode? FocusMode { get { return m_CamParser?.FocusMode; } }
+
         /// <summary>Interval of the zoom position inquiries while the zoom moves.</summary>
         public static TimeSpan ZoomInquiryInterval { get; set; } = TimeSpan.FromMilliseconds(250);
         /// <summary>The zoom keeps moving a little after the stop command.</summary>
@@ -58,6 +60,7 @@ namespace PTZPadController.BusinessLayer
                 Thread.Sleep(800);
             }
             TrackZoomPosition(TimeSpan.Zero);
+            m_CamParser.InquireFocusMode();
             return m_CamParser.Connected;
         }
         #endregion
@@ -220,7 +223,8 @@ namespace PTZPadController.BusinessLayer
             if (m_CamParser != null)
             {
                 m_CamParser.FocusModeAuto();
-                 
+                // Confirms the mode (or corrects it when the camera refused the command).
+                m_CamParser.InquireFocusMode();
             }
         }
 
@@ -229,7 +233,8 @@ namespace PTZPadController.BusinessLayer
             if (m_CamParser != null)
             { 
                 m_CamParser.FocusModeManual();
-                
+                // Confirms the mode (or corrects it when the camera refused the command).
+                m_CamParser.InquireFocusMode();
             }
         }
 
@@ -238,6 +243,7 @@ namespace PTZPadController.BusinessLayer
             if (m_CamParser != null)
             {
                 m_CamParser.FocusModeOnePush();
+                m_CamParser.InquireFocusMode();
             }
         }
 

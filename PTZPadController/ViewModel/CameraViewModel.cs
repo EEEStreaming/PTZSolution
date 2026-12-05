@@ -69,7 +69,18 @@ namespace PTZPadController.ViewModel
             }
         }
 
-        public ECameraFocusMode FocusMode { get; internal set; }
+        /// <summary>Focus mode of the camera, null when unknown (no answer from the camera yet).</summary>
+        public ECameraFocusMode? FocusMode
+        {
+            get { return _FocusMode; }
+            set
+            {
+                if (_FocusMode == value) return;
+                _FocusMode = value;
+                RaisePropertyChanged("FocusMode");
+            }
+        }
+        private ECameraFocusMode? _FocusMode;
 
         #endregion
 
@@ -81,6 +92,13 @@ namespace PTZPadController.ViewModel
             _InputIndex = index;
             _SourceStatus = CameraStatusEnum.Off;
             Connected = cam.Connected;
+            _FocusMode = cam.FocusMode;
+            // Raised on the socket thread: WPF marshals the change of a bound property to the UI thread.
+            cam.PropertyChanged += (s, e) =>
+            {
+                if (e.PropertyName == nameof(ICameraParserModel.FocusMode))
+                    FocusMode = cam.FocusMode;
+            };
             AtemPreview = new RelayCommand(AtemSetPreviewExecute);
             MessengerInstance.Register<NotificationMessage<ISocketParser>>(this, SocketNotification);
             MessengerInstance.Register<NotificationMessage<CameraStatusMessageArgs>>(this, CameraNotification);

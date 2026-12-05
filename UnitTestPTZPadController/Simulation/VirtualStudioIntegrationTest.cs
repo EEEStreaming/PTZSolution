@@ -113,6 +113,23 @@ namespace UnitTestPTZPadController.Simulation
         }
 
         [Test]
+        public void FocusModeIsSentAndAnsweredByTheCamera()
+        {
+            m_Manager.StartUp();
+            var preview = m_Manager.CameraPreview;
+            WaitFor(() => preview.FocusMode == ECameraFocusMode.Auto, "focus mode asked at the connection");
+
+            m_Manager.CameraFocusModeOnePush();
+            WaitFor(() => Camera(0).FocusMode == VirtualFocusMode.OnePush, "virtual camera in one push mode");
+            Assert.AreEqual(ECameraFocusMode.OnePush, preview.FocusMode);
+
+            m_Studio.Rigs[0].Camera.SetFocusMode(VirtualFocusMode.Manual); // changed on the camera itself
+            m_Manager.CameraFocusModeManual();
+            m_Manager.CameraFocusModeAuto();
+            WaitFor(() => Camera(0).FocusMode == VirtualFocusMode.Auto && preview.FocusMode == ECameraFocusMode.Auto, "back to auto");
+        }
+
+        [Test]
         public void CutOnTheVirtualAtemUpdatesManagerAndTally()
         {
             m_Manager.StartUp();
