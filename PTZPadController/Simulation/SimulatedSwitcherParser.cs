@@ -113,18 +113,11 @@ namespace PTZPadController.Simulation
             if (!Connected)
                 return;
 
-            if (cameraNames.Count < 4)
-                m_LastCameraName = string.Empty;
-
-            // The real parser compares with names read before the loop (the ATEM callbacks arrive later).
-            string program = GetCameraProgramName();
-            string preview = GetCameraPreviewName();
-            string last = m_LastCameraName;
-            foreach (var name in cameraNames)
-            {
-                if (name != program && name != preview && name != last)
-                    SetPreviewSource(name);
-            }
+            string last = cameraNames.Count < 4 ? null : m_LastCameraName;
+            // Same choice as the real parser, with the names known before the change.
+            string name = NextPreviewSelector.Select(cameraNames, GetCameraProgramName(), GetCameraPreviewName(), last);
+            if (name != null)
+                SetPreviewSource(name);
         }
 
         #endregion

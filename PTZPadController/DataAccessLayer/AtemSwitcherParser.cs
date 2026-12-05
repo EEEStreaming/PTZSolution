@@ -448,22 +448,13 @@ namespace PTZPadController.DataAccessLayer
         {
             if (is_connected)
             {
-                //we need this variable only if we have 4 cameras. With 3 we don't need it.
-                if (cameraNames.Count < 4)
-                    lastCameraName = String.Empty;
-
-                //Push the next free camera to preview
-                foreach (var name in cameraNames)
-                {
-                    if (name != m_CurrentProgramName && name != m_CurrentPreviewName && name != lastCameraName)
-                    {
-                        var input = m_inputHDMIMonitors.FirstOrDefault(x => x.InputName == name);
-                        if (input != null)
-                        {
-                            firstMixEffectBlock.SetPreviewInput(input.InputId);
-                        }
-                    }
-                }
+                // The camera that was in preview before is skipped only with 4 cameras (with 3 only one camera is free).
+                string last = cameraNames.Count < 4 ? null : lastCameraName;
+                // One camera only: setting each free camera in turn sent several preview changes to the ATEM.
+                string name = NextPreviewSelector.Select(cameraNames, m_CurrentProgramName, m_CurrentPreviewName, last);
+                var input = name == null ? null : m_inputHDMIMonitors.FirstOrDefault(x => x.InputName == name);
+                if (input != null)
+                    firstMixEffectBlock.SetPreviewInput(input.InputId);
             }
         }
 
