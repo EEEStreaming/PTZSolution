@@ -56,12 +56,26 @@ namespace PTZPadController.BusinessLayer
 
         public List<ICameraHandler> Cameras { get { return m_CameraList; } }
 
+        /// <summary>
+        /// Speed (0..10) of the program camera in live tracking, set by the pad or by the slider of the window.
+        /// A change is notified with <see cref="NotificationSource.CameraSensitivityChanged"/>; the same value is ignored
+        /// (the pad sends it again for each small move of its slider).
+        /// </summary>
         public short CameraSensitivity
         {
             get => m_CameraSensitivity; set
             {
+                short clamped = Math.Clamp(value, (short)0, SpeedSettings.MaxSpeed);
+                bool changed;
                 lock (m_CameraLock)
-                    SetCameraSensitivity(value);
+                {
+                    changed = clamped != m_CameraSensitivity;
+                    if (changed)
+                        SetCameraSensitivity(clamped);
+                }
+                // Outside of the lock: the receivers run synchronously.
+                if (changed)
+                    Messenger.Default.Send(new NotificationMessage<short>(clamped, NotificationSource.CameraSensitivityChanged));
             }
         }
 

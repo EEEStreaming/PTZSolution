@@ -201,6 +201,34 @@ namespace PTZPadController.ViewModel
 
         public ObservableCollection<CameraViewModel> Cameras { get; set; }
 
+        private short _CameraSensitivity;
+
+        /// <summary>
+        /// Speed of the program camera in live tracking (0..10). The slider sets it, and follows the value
+        /// set by the pad (<see cref="NotificationSource.CameraSensitivityChanged"/>).
+        /// </summary>
+        public double CameraSensitivity
+        {
+            get { return _CameraSensitivity; }
+            set
+            {
+                short sensitivity = (short)Math.Round(value);
+                if (_CameraSensitivity == sensitivity) return;
+                _CameraSensitivity = sensitivity;
+                RaisePropertyChanged("CameraSensitivity");
+                m_PtzManager.CameraSensitivity = sensitivity;
+            }
+        }
+
+        private void CameraSensitivityNotification(NotificationMessage<short> msg)
+        {
+            if (msg.Notification != NotificationSource.CameraSensitivityChanged || _CameraSensitivity == msg.Content)
+                return;
+            // From the pad (HID thread): WPF marshals the change of a bound property to the UI thread.
+            _CameraSensitivity = msg.Content;
+            RaisePropertyChanged("CameraSensitivity");
+        }
+
         /// <summary>Pan/tilt with the mouse, held on the center button of the pad.</summary>
         public IMouseHandler MouseControl { get; }
 
@@ -254,6 +282,8 @@ namespace PTZPadController.ViewModel
             MessengerInstance.Register<NotificationMessage<IHIDParser>>(this, HIDPNotification);
             MessengerInstance.Register<PresetStatusEnum>(this, PresetStatusNotification);
             MessengerInstance.Register<NotificationMessage<IGamePadHandler>>(this, GamePadNotification);
+            MessengerInstance.Register<NotificationMessage<short>>(this, CameraSensitivityNotification);
+            _CameraSensitivity = m_PtzManager.CameraSensitivity;
 
 
             //Startup the whole system 
