@@ -45,7 +45,82 @@ namespace PTZPadController
                 Title += " - SIMULATION";
                 SimulationBanner.Visibility = Visibility.Visible;
             }
+            m_BaseTitle = Title;
+            ShowProfile();
+            GalaSoft.MvvmLight.Messaging.Messenger.Default.Register<GalaSoft.MvvmLight.Messaging.NotificationMessage<IPTZManager>>(this, m =>
+            {
+                if (m.Notification == Messages.NotificationSource.ProfileChanged)
+                    Dispatcher.BeginInvoke(new Action(ShowProfile));
+            });
         }
+
+        #region User profiles
+        private readonly string m_BaseTitle;
+
+        private static IPTZManager Manager => SimpleIoc.Default.IsRegistered<IPTZManager>() ? SimpleIoc.Default.GetInstance<IPTZManager>() : null;
+
+        /// <summary>The profile in use is shown in the title bar.</summary>
+        private void ShowProfile()
+        {
+            string profile = Manager?.ActiveProfile;
+            Title = string.IsNullOrEmpty(profile) ? m_BaseTitle : $"{m_BaseTitle} - {profile}";
+        }
+
+        private void ProfileMenu_SubmenuOpened(object sender, RoutedEventArgs e)
+        {
+            if (e.OriginalSource != ProfileMenu)
+                return;
+            var manager = Manager;
+            ProfileMenu.Items.Clear();
+            if (manager == null)
+                return;
+            foreach (var name in manager.Profiles)
+            {
+                var item = new MenuItem { Header = name, IsCheckable = true, IsChecked = name == manager.ActiveProfile };
+                string profile = name;
+                item.Click += (s, a) => SwitchProfile(profile);
+                ProfileMenu.Items.Add(item);
+            }
+            ProfileMenu.Items.Add(new Separator());
+            var create = new MenuItem { Header = "_New profile from current settings..." };
+            create.Click += NewProfile_Click;
+            ProfileMenu.Items.Add(create);
+        }
+
+        private void SwitchProfile(string name)
+        {
+            try
+            {
+                Manager?.SwitchProfile(name);
+            }
+            catch (Exception ex)
+            {
+                PTZLogger.Log.Error(ex, "Unable to switch to the profile {0}", name);
+                MessageBox.Show(this, $"Unable to use the profile \"{name}\": {ex.Message}", "Profile", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            ShowProfile();
+        }
+
+        private void NewProfile_Click(object sender, RoutedEventArgs e)
+        {
+            var manager = Manager;
+            if (manager == null)
+                return;
+            var window = new NewProfileWindow(manager.ActiveProfile, manager.CheckNewProfileName) { Owner = this };
+            if (window.ShowDialog() != true)
+                return;
+            try
+            {
+                manager.CreateProfile(window.ProfileName);
+            }
+            catch (Exception ex)
+            {
+                PTZLogger.Log.Error(ex, "Unable to create the profile {0}", window.ProfileName);
+                MessageBox.Show(this, $"Unable to create the profile \"{window.ProfileName}\": {ex.Message}", "Profile", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            ShowProfile();
+        }
+        #endregion
 
         #region Mouse control (center button of the pad)
         private Point m_MouseControlOrigin;

@@ -6,6 +6,9 @@ namespace PTZPadController.BusinessLayer
     public interface IGamePadHandler
     {
         void Initialize(IHIDParser hidParser, IPTZManager manager, Dictionary<string, short> speedConfig);
+        /// <summary>Speeds (CamSpeed section) and pad mapping of the user profile in use.</summary>
+        void ApplyProfile(Dictionary<string, short> camSpeed, List<DataAccessLayer.HIDGamePadModel> gamePads);
+
         void ConnectTo();
         void Disconnect();
 

@@ -56,6 +56,11 @@
         <Menu>
             <MenuItem x:Name="SettingsMenu" Header="_Settings">
                 <MenuItem Header="_Gamepads and speeds..." Click="GamePadSettings_Click"/>
+                <Separator/>
+                <!-- Filled when opened: one item per profile, then "New profile...". -->
+                <MenuItem x:Name="ProfileMenu" Header="_Profile" SubmenuOpened="ProfileMenu_SubmenuOpened">
+                    <MenuItem Header="Default"/>
+                </MenuItem>
             </MenuItem>
             <MenuItem x:Name="HelpMenu" Header="_Help">
                 <MenuItem Header="_About PTZ Pad Controller" Click="About_Click"/>

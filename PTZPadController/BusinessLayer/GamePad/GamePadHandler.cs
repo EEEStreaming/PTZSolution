@@ -3,6 +3,7 @@ using PTZPadController.DataAccessLayer;
 using PTZPadController.Messages;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace PTZPadController.BusinessLayer
@@ -376,6 +377,20 @@ namespace PTZPadController.BusinessLayer
             m_PanState = new JoystickStateMachine();
             m_InverseY = false;
             m_CurrentSensitivity = camSpeed["PanSpeedLow"];
+        }
+
+        public void ApplyProfile(Dictionary<string, short> camSpeed, List<HIDGamePadModel> gamePads)
+        {
+            if (camSpeed != null)
+            {
+                m_CamSpeed = camSpeed;
+                // "Next speed" goes on from a speed of the profile.
+                if (camSpeed.TryGetValue("PanSpeedLow", out var low) &&
+                    !new[] { "PanSpeedLow", "PanSpeedMedium", "PanSpeedHigh" }.Any(k => camSpeed.TryGetValue(k, out var s) && s == m_CurrentSensitivity))
+                    m_CurrentSensitivity = low;
+            }
+            if (gamePads != null)
+                m_HidParser?.SetGamePads(gamePads);
         }
     }
 }
