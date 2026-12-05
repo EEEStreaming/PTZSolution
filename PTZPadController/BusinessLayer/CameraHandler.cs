@@ -59,8 +59,8 @@ namespace PTZPadController.BusinessLayer
                 PTZLogger.Log.Info("Camera Handler {0} Sleeping for connexion", m_CamParser.CameraName);
                 Thread.Sleep(800);
             }
-            // Several inquiries: an answer arriving in the same network read as another reply (the tally sent
-            // right after the connection) may be lost.
+            // Several inquiries: a camera busy right after the connection (tally, first commands) may refuse or
+            // miss one. Answers coming in the same network read are all handled now (ViscaFrameReader).
             TrackZoomPosition(ConnectionInquiryTime);
             _ = InquireFocusModeUntilKnownAsync();
             return m_CamParser.Connected;
