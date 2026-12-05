@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- Same System.Reactive as the application (the WPF one, with DispatcherObservable): chosen by its targets when UseWPF is set -->
+    <UseWPF>true</UseWPF>
 
     <IsPackable>false</IsPackable>
   </PropertyGroup>
