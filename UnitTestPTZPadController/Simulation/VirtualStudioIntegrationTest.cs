@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace UnitTestPTZPadController.Simulation
 {
@@ -171,6 +172,57 @@ namespace UnitTestPTZPadController.Simulation
                 }
             }
             Assert.AreEqual(0, failures, $"{failures}/{iterations} cuts left the on-air camera moving");
+        }
+
+        [Test]
+        public void LongPressOnAPresetButtonSavesThePreset()
+        {
+            m_Manager.StartUp();
+
+            m_Manager.CameraButtonPresetDown(3);
+            WaitFor(() => m_Studio.Rigs[0].Camera.GetPresets().ContainsKey(3), "preset 3 saved on the preview camera");
+            m_Manager.CameraButtonPresetUp(3);
+
+            Assert.IsFalse(m_Studio.Rigs[1].Camera.GetPresets().ContainsKey(3), "nothing saved on the program camera");
+        }
+
+        [Test]
+        public void ShortPressesRecallThePresetWithoutSavingNorFaulting()
+        {
+            var faults = new List<Exception>();
+            EventHandler<UnobservedTaskExceptionEventArgs> onUnobserved = (s, e) => { lock (faults) faults.Add(e.Exception); };
+            TaskScheduler.UnobservedTaskException += onUnobserved;
+            try
+            {
+                m_Manager.StartUp();
+                var camera = m_Studio.Rigs[0].Camera;
+                camera.SetPreset(2);
+                camera.SetPosition(40, 10, 0.5);
+
+                // A release cancels the pending save: it used to throw from a background task on every recall.
+                for (int i = 0; i < 5; i++)
+                {
+                    m_Manager.CameraButtonPresetDown(2);
+                    Thread.Sleep(30);
+                    m_Manager.CameraButtonPresetUp(2);
+                }
+                WaitFor(() => camera.GetState().IsRecallingPreset || camera.GetState().Pan == 0, "preset 2 recalled");
+
+                m_Manager.CameraButtonPresetDown(5);
+                Thread.Sleep(50);
+                m_Manager.CameraButtonPresetUp(5);
+                Thread.Sleep(PTZManager.PresetSaveDelay + TimeSpan.FromMilliseconds(500));
+                Assert.IsFalse(camera.GetPresets().ContainsKey(5), "a short press must not save the preset");
+
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                lock (faults)
+                    Assert.IsEmpty(faults, "no faulted background task");
+            }
+            finally
+            {
+                TaskScheduler.UnobservedTaskException -= onUnobserved;
+            }
         }
 
         [Test]
