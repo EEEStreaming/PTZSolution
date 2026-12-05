@@ -43,6 +43,7 @@ namespace PTZPadController.BusinessLayer
         private ZoomCommand m_LastZoom;
 
         private short m_CameraSensitivity;
+        private SpeedSettings m_SpeedSettings = new SpeedSettings();
 
         // Serializes the pad commands (HID thread) and the ATEM source changes (UI thread):
         // CameraPreview/CameraProgram and the moving state of the cameras must not change in the middle of a command.
@@ -153,6 +154,7 @@ namespace PTZPadController.BusinessLayer
                 m_Initialized = true;
                 m_Configuration = cfg;
                 m_ConfigurationFile = configurationFile;
+                m_SpeedSettings = SpeedSettings.FromConfiguration(cfg.CamSpeed);
 
                 m_CameraNameList = new List<string>();
 
@@ -613,7 +615,10 @@ namespace PTZPadController.BusinessLayer
             }
         }
 
-        /// <summary>Same as <see cref="PanTiltPreview"/> for the zoom.</summary>
+        /// <summary>
+        /// Same as <see cref="PanTiltPreview"/> for the zoom. On air, the speed comes from the sensitivity
+        /// through the live zoom settings (<see cref="SpeedSettings.LiveZoomSpeed"/>).
+        /// </summary>
         private void ZoomPreview(Action<ICameraHandler, short> zoom, short zoomSpeed, ZoomCommand command)
         {
             lock (m_CameraLock)
@@ -621,7 +626,7 @@ namespace PTZPadController.BusinessLayer
                 var preview = CameraPreview;
                 if (m_IsStarted && preview != null)
                 {
-                    zoom(preview, preview == CameraProgram ? m_CameraSensitivity : zoomSpeed);
+                    zoom(preview, preview == CameraProgram ? m_SpeedSettings.LiveZoomSpeed(m_CameraSensitivity) : zoomSpeed);
                     m_LastZoom = command;
                 }
             }
