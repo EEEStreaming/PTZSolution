@@ -46,6 +46,68 @@ namespace PTZPadController
             }
         }
 
+        #region Mouse control (center button of the pad)
+        private Point m_MouseControlOrigin;
+
+        private IMouseHandler MouseControl => (DataContext as ViewModel.PTZMainViewModel)?.MouseControl;
+
+        private void MouseControl_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            var mouse = MouseControl;
+            if (mouse == null)
+                return;
+
+            // The capture keeps the moves and the release coming even when the cursor leaves the button.
+            m_MouseControlOrigin = e.GetPosition(MouseControlButton);
+            mouse.Start();
+            if (!MouseControlButton.CaptureMouse())
+                mouse.Stop();
+            e.Handled = true;
+        }
+
+        private void MouseControl_PreviewMouseMove(object sender, MouseEventArgs e)
+        {
+            var mouse = MouseControl;
+            if (mouse == null || !mouse.IsActive)
+                return;
+
+            if (e.LeftButton != MouseButtonState.Pressed)
+            {
+                // The release happened where we could not see it.
+                MouseControlButton.ReleaseMouseCapture();
+                mouse.Stop();
+                return;
+            }
+
+            var offset = e.GetPosition(MouseControlButton) - m_MouseControlOrigin;
+            bool lockAxis = Keyboard.IsKeyDown(Key.LeftShift) || Keyboard.IsKeyDown(Key.RightShift);
+            bool fine = Keyboard.IsKeyDown(Key.LeftCtrl) || Keyboard.IsKeyDown(Key.RightCtrl);
+            mouse.Move(offset.X, offset.Y, lockAxis, fine);
+            e.Handled = true;
+        }
+
+        private void MouseControl_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            MouseControlButton.ReleaseMouseCapture();
+            MouseControl?.Stop();
+        }
+
+        private void MouseControl_LostMouseCapture(object sender, MouseEventArgs e)
+        {
+            // Another window took the mouse (Alt+Tab, message box...): the camera must not keep moving.
+            MouseControl?.Stop();
+        }
+
+        private void Window_Deactivated(object sender, EventArgs e)
+        {
+            if (MouseControl?.IsActive == true)
+            {
+                MouseControlButton.ReleaseMouseCapture();
+                MouseControl.Stop();
+            }
+        }
+        #endregion
+
         private void ShowSimulator_Click(object sender, RoutedEventArgs e)
         {
             SimulationHost.ShowWindow();
