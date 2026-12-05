@@ -200,7 +200,7 @@ namespace PTZPadController.ViewModel
         {
             if (string.IsNullOrEmpty(SelectedDevice))
             {
-                Error = "Aucune manette : branche-la et actionne un de ses boutons.";
+                Error = "No gamepad: plug it in and press one of its buttons.";
                 return false;
             }
             var commands = GamePadMapping.ToModel(Rows.Select(r => new KeyValuePair<HIDGamePadCommands, GamePadMappingChoice>(r.Control, r.Choice)), out string error);

@@ -55,18 +55,18 @@
         <StackPanel Grid.Row="0">
         <Menu>
             <MenuItem x:Name="SettingsMenu" Header="_Settings">
-                <MenuItem Header="_Manettes..." Click="GamePadSettings_Click"/>
+                <MenuItem Header="_Gamepads..." Click="GamePadSettings_Click"/>
             </MenuItem>
             <MenuItem x:Name="HelpMenu" Header="_Help">
-                <MenuItem Header="_À propos de PTZ Pad Controller" Click="About_Click"/>
+                <MenuItem Header="_About PTZ Pad Controller" Click="About_Click"/>
             </MenuItem>
         </Menu>
         <!-- Simulation mode banner: collapsed (zero height) in studio mode -->
         <Border x:Name="SimulationBanner" Visibility="Collapsed" Background="#FFE07B00" Padding="8,4">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Content="Studio virtuel" Padding="8,2" Click="ShowSimulator_Click"/>
+                <Button DockPanel.Dock="Right" Content="Virtual studio" Padding="8,2" Click="ShowSimulator_Click"/>
                 <TextBlock VerticalAlignment="Center" Foreground="White" FontWeight="Bold" TextWrapping="Wrap"
-                           Text="SIMULATION - ATEM et caméras virtuelles"/>
+                           Text="SIMULATION - virtual ATEM and cameras"/>
             </DockPanel>
         </Border>
         </StackPanel>
@@ -325,7 +325,7 @@
                         </Path>
                     </Grid>
                 </Button>
-                <Button x:Name="MouseControlButton" Grid.Column="1" Grid.Row="1" Margin="5" ToolTip="Maintenir le clic et déplacer la souris pour piloter la caméra (Maj : un seul axe, Ctrl : plus fin)"
+                <Button x:Name="MouseControlButton" Grid.Column="1" Grid.Row="1" Margin="5" ToolTip="Hold the click and move the mouse to drive the camera (Shift: one axis only, Ctrl: finer)"
                         PreviewMouseLeftButtonDown="MouseControl_PreviewMouseLeftButtonDown" PreviewMouseMove="MouseControl_PreviewMouseMove"
                         PreviewMouseLeftButtonUp="MouseControl_PreviewMouseLeftButtonUp" LostMouseCapture="MouseControl_LostMouseCapture">
                     <Grid Margin="5">
@@ -436,7 +436,7 @@
 
         <GroupBox Grid.Row="5" HeaderTemplate="{x:Null}">
             <GroupBox.Header>
-                <Button Content="Presets" Padding="10,2" HorizontalAlignment="Left" Click="Button_Click" ToolTip="Fenêtre flottante des presets"/>
+                <Button Content="Presets" Padding="10,2" HorizontalAlignment="Left" Click="Button_Click" ToolTip="Floating presets window"/>
             </GroupBox.Header>
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -472,7 +472,7 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <Button x:Name="LiveTrackingButton" Grid.Column="0" Command="{Binding ToggleLiveTracking}" Margin="3" Padding="10,4" FontWeight="Bold"
-                        ToolTip="Piloter la caméra program (elle passe aussi en preview). Recliquer remet une autre caméra en preview.">
+                        ToolTip="Drive the program camera (it is also put in preview). Click again to put another camera in preview.">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                             <Setter Property="Content" Value="LIVE TRACKING"/>
@@ -486,10 +486,10 @@
                         </Style>
                     </Button.Style>
                 </Button>
-                <TextBlock Grid.Column="1" Text="Vitesse" VerticalAlignment="Center" Margin="3,0,6,0"/>
+                <TextBlock Grid.Column="1" Text="Speed" VerticalAlignment="Center" Margin="3,0,6,0"/>
                 <Slider x:Name="SensitivitySlider" Grid.Column="2" Minimum="0" Maximum="10" TickFrequency="1" IsSnapToTickEnabled="True"
                         TickPlacement="BottomRight" VerticalAlignment="Center" Value="{Binding CameraSensitivity, Mode=TwoWay}"
-                        ToolTip="Vitesse de la caméra program en live tracking (aussi réglée par le curseur de la manette)"/>
+                        ToolTip="Speed of the program camera in live tracking (also set by the slider of the gamepad)"/>
                 <TextBlock Grid.Column="3" Text="{Binding CameraSensitivity, StringFormat={}{0:0}}" FontWeight="Bold" MinWidth="24"
                            TextAlignment="Right" VerticalAlignment="Center" Margin="6,0,3,0"/>
             </Grid>
@@ -513,7 +513,7 @@
                 <!-- Indicator: mode of the camera, "?" until the camera answered -->
                 <Border Grid.Column="0" Margin="3" Padding="8,2" CornerRadius="6" BorderThickness="1" MinWidth="80"
                         BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                        ToolTip="Mode de focus annoncé par la caméra preview">
+                        ToolTip="Focus mode reported by the preview camera">
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="{Binding PreviewCamera.Name, FallbackValue='-'}" FontSize="10" HorizontalAlignment="Center"/>
                         <TextBlock x:Name="FocusModeIndicator" FontWeight="Bold" HorizontalAlignment="Center">
@@ -525,7 +525,7 @@
                                             <Setter Property="Text" Value="AUTO"/>
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding PreviewCamera.FocusMode}" Value="{x:Static dal:ECameraFocusMode.Manual}">
-                                            <Setter Property="Text" Value="MANUEL"/>
+                                            <Setter Property="Text" Value="MANUAL"/>
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding PreviewCamera.FocusMode}" Value="{x:Static dal:ECameraFocusMode.OnePush}">
                                             <Setter Property="Text" Value="ONE PUSH"/>
@@ -536,7 +536,7 @@
                         </TextBlock>
                     </StackPanel>
                 </Border>
-                <Button Grid.Column="1" Content="Auto" Command="{Binding CameraFocusModeAuto}" ToolTip="Passer la caméra preview en focus automatique">
+                <Button Grid.Column="1" Content="Auto" Command="{Binding CameraFocusModeAuto}" ToolTip="Set the preview camera to auto focus">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource FocusModeButton}">
                             <Style.Triggers>
@@ -549,7 +549,7 @@
                         </Style>
                     </Button.Style>
                 </Button>
-                <Button Grid.Column="2" Content="Manuel" Command="{Binding CameraFocusModeManual}" ToolTip="Passer la caméra preview en focus manuel">
+                <Button Grid.Column="2" Content="Manual" Command="{Binding CameraFocusModeManual}" ToolTip="Set the preview camera to manual focus">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource FocusModeButton}">
                             <Style.Triggers>
@@ -562,7 +562,7 @@
                         </Style>
                     </Button.Style>
                 </Button>
-                <Button Grid.Column="3" Content="One push" Command="{Binding CameraFocusModeOnePush}" ToolTip="Passer la caméra preview en mode one push">
+                <Button Grid.Column="3" Content="One push" Command="{Binding CameraFocusModeOnePush}" ToolTip="Set the preview camera to one push focus">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource FocusModeButton}">
                             <Style.Triggers>
@@ -576,7 +576,7 @@
                     </Button.Style>
                 </Button>
                 <!-- One push trigger: only in one push mode -->
-                <Button Grid.Column="4" Content="OnePush" FontWeight="Bold" Command="{Binding CameraFocusOnePushTrigger}" ToolTip="Faire la mise au point une fois (mode one push)">
+                <Button Grid.Column="4" Content="OnePush" FontWeight="Bold" Command="{Binding CameraFocusOnePushTrigger}" ToolTip="Focus once (one push mode)">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource FocusModeButton}">
                             <Setter Property="IsEnabled" Value="False"/>

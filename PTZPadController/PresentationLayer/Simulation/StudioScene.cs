@@ -157,7 +157,7 @@ namespace PTZPadController.PresentationLayer.Simulation
 
             // projection screen with a test pattern
             AddTexturedQuad(new Point3D(-3.2, 2.2, zb + 0.05), new Point3D(3.2, 2.2, zb + 0.05), new Point3D(3.2, 5.8, zb + 0.05), new Point3D(-3.2, 5.8, zb + 0.05),
-                CreateTestPatternBrush("STUDIO VIRTUEL"), true);
+                CreateTestPatternBrush("VIRTUAL STUDIO"), true);
             // frame behind the screen, its front face stays behind the screen surface (no z-fighting)
             B(Color.FromRgb(0x10, 0x10, 0x10)).AddBox(new Point3D(0, 2.1, zb + 0.015), 6.6, 3.8, 0.03);
 
