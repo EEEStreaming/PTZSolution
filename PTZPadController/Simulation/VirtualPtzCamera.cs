@@ -206,6 +206,18 @@ namespace PTZPadController.Simulation
             }
         }
 
+        /// <summary>Focus Direct: moves the focus to a value in diopters, like a preset recall. Ignored unless in manual focus.</summary>
+        public void SetFocusTarget(double diopters)
+        {
+            lock (m_Sync)
+            {
+                if (m_FocusMode != VirtualFocusMode.Manual)
+                    return;
+                m_FocusVelocity = 0;
+                m_TargetFocus = Math.Clamp(diopters, MinFocusDiopters, MaxFocusDiopters);
+            }
+        }
+
         public void SetFocusMode(VirtualFocusMode mode)
         {
             lock (m_Sync)

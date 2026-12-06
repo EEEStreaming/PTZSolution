@@ -443,15 +443,18 @@ namespace PTZPadController.BusinessLayer
         /// Zoom speed of the program camera in live tracking: sensitivity x <paramref name="factorPercent"/> / 100,
         /// at least <paramref name="min"/>. Used at once and saved in the active profile.
         /// </summary>
-        public void SaveLiveZoomSpeed(short factorPercent, short min)
+        /// <param name="panTiltZoomCompensation">Adaptive zoom on or off; null leaves it as it is.</param>
+        public void SaveLiveZoomSpeed(short factorPercent, short min, bool? panTiltZoomCompensation = null)
         {
             var camSpeed = new Dictionary<string, short>(m_Profile.CamSpeed);
             camSpeed[SpeedSettings.LiveZoomFactorPercentKey] = Math.Max((short)0, factorPercent);
             camSpeed[SpeedSettings.LiveZoomMinKey] = Math.Clamp(min, (short)0, SpeedSettings.MaxSpeed);
+            if (panTiltZoomCompensation.HasValue)
+                camSpeed[SpeedSettings.PanTiltZoomCompensationKey] = (short)(panTiltZoomCompensation.Value ? 1 : 0);
             m_Profile = new ProfileModel { CamSpeed = camSpeed, GamePads = m_Profile.GamePads };
             m_SpeedSettings = SpeedSettings.FromConfiguration(camSpeed);
             SaveProfile();
-            PTZLogger.Log.Info("Live zoom speed saved in the profile {0}: factor {1}%, min {2}", m_ProfileName, m_SpeedSettings.LiveZoomFactorPercent, m_SpeedSettings.LiveZoomMin);
+            PTZLogger.Log.Info("Live zoom speed saved in the profile {0}: factor {1}%, min {2}, adaptive zoom {3}", m_ProfileName, m_SpeedSettings.LiveZoomFactorPercent, m_SpeedSettings.LiveZoomMin, m_SpeedSettings.PanTiltZoomCompensation);
         }
         #endregion
 
@@ -993,6 +996,21 @@ namespace PTZPadController.BusinessLayer
                     preview.FocusOnePushTrigger();
             }
         }
+
+        public void CameraFocusPosition(string cameraName, double percent)
+        {
+            var range = GetCameraFocusRange(cameraName);
+            lock (m_CameraLock)
+            {
+                var preview = CameraPreview;
+                if (m_IsStarted && preview != null && preview.CameraName == cameraName
+                    && CurrentFocusMode(preview) == ECameraFocusMode.Manual)
+                    preview.SetFocusPosition(range.ToPosition(percent));
+            }
+        }
+
+        public FocusRange GetCameraFocusRange(string name)
+            => FocusRange.FromConfiguration(m_Configuration?.Cameras.FirstOrDefault(x => x.CameraName == name));
 
         /// <summary>
         /// Focus mode of a camera: as answered by the camera when known, else the last mode saved in the configuration.

@@ -312,6 +312,8 @@ namespace UnitTestPTZPadController.BusinessLayer
         }
         
         public ECameraFocusMode? FocusMode => ECameraFocusMode.OnePush;
+        public int? FocusPosition => null;
+        public void SetFocusPosition(int position) { }
 
 
         void ICameraHandler.ZoomTele(short zoomSpeed)

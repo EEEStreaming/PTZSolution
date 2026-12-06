@@ -15,6 +15,8 @@ namespace PTZPadController.BusinessLayer
         public int? ZoomPosition { get; }
         /// <summary>Focus mode of the camera, null when unknown.</summary>
         public ECameraFocusMode? FocusMode { get; }
+        /// <summary>Last known focus position of the camera, null when unknown.</summary>
+        public int? FocusPosition { get; }
         void Initialize(ICameraParser camParser);
         void Tally(bool ledRed, bool ledGreen);
         Task ConnectTo();
@@ -48,6 +50,8 @@ namespace PTZPadController.BusinessLayer
         public void FocusModeManual();
         public void FocusModeOnePush();
         public void FocusOnePushTrigger();
+        /// <summary>Focus Direct, throttled while the slider is dragged.</summary>
+        public void SetFocusPosition(int position);
 
     }
 }
