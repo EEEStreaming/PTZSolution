@@ -111,6 +111,12 @@ namespace PTZPadController.Design
         {
         }
 
+        public void CameraFocusPosition(string cameraName, double percent)
+        {
+        }
+
+        public FocusRange GetCameraFocusRange(string name) => FocusRange.Default;
+
         public void CameraGetFocusMode()
         {
             throw new NotImplementedException();
@@ -192,7 +198,7 @@ namespace PTZPadController.Design
 
         public SpeedSettings Speeds { get; } = new SpeedSettings();
 
-        public void SaveLiveZoomSpeed(short factorPercent, short min) { }
+        public void SaveLiveZoomSpeed(short factorPercent, short min, bool? panTiltZoomCompensation = null) { }
 
         public string ActiveProfile => ProfileStore.DefaultName;
 

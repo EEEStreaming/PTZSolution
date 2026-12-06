@@ -26,6 +26,8 @@ namespace PTZPadController.BusinessLayer
 
         public ECameraFocusMode? FocusMode { get { return m_CamParser?.FocusMode; } }
 
+        public int? FocusPosition { get { return m_CamParser?.FocusPosition; } }
+
         /// <summary>Interval of the zoom position inquiries while the zoom moves.</summary>
         public static TimeSpan ZoomInquiryInterval { get; set; } = TimeSpan.FromMilliseconds(250);
         /// <summary>The zoom keeps moving a little after the stop command.</summary>
@@ -80,6 +82,10 @@ namespace PTZPadController.BusinessLayer
                     await Task.Delay(ZoomInquiryInterval + ZoomInquiryInterval / 2).ConfigureAwait(false);
                     m_CamParser.InquireFocusMode();
                 }
+                // A camera already in manual focus: the slider shows its focus position.
+                await Task.Delay(ZoomInquiryInterval).ConfigureAwait(false);
+                if (m_CamParser.FocusMode == ECameraFocusMode.Manual)
+                    m_CamParser.InquireFocusPosition();
             }
             catch (Exception ex)
             {
@@ -258,6 +264,8 @@ namespace PTZPadController.BusinessLayer
                 m_CamParser.FocusModeManual();
                 // Confirms the mode (or corrects it when the camera refused the command).
                 m_CamParser.InquireFocusMode();
+                // The focus stays where the auto focus left it: the slider starts from there.
+                m_CamParser.InquireFocusPosition();
             }
         }
 
@@ -275,6 +283,61 @@ namespace PTZPadController.BusinessLayer
             if (m_CamParser != null)
             {
                 m_CamParser.FocusOnePushTrigger();
+            }
+        }
+
+        /// <summary>Shortest time between two Focus Direct commands while the slider is dragged.</summary>
+        public static TimeSpan FocusPositionInterval { get; set; } = TimeSpan.FromMilliseconds(80);
+
+        private readonly object m_FocusPositionLock = new object();
+        private int? m_PendingFocusPosition;
+        private bool m_FocusPositionSending;
+
+        /// <summary>
+        /// Moves the focus to a position. Dragging the slider gives many positions: one is sent at most every
+        /// <see cref="FocusPositionInterval"/>, always the last one, so the camera is not flooded and ends on the
+        /// position where the slider was released.
+        /// </summary>
+        public void SetFocusPosition(int position)
+        {
+            if (m_CamParser == null)
+                return;
+            lock (m_FocusPositionLock)
+            {
+                m_PendingFocusPosition = position;
+                if (m_FocusPositionSending)
+                    return;
+                m_FocusPositionSending = true;
+            }
+            _ = Task.Run(FocusPositionLoopAsync);
+        }
+
+        private async Task FocusPositionLoopAsync()
+        {
+            try
+            {
+                while (true)
+                {
+                    int position;
+                    lock (m_FocusPositionLock)
+                    {
+                        if (m_PendingFocusPosition == null)
+                        {
+                            m_FocusPositionSending = false;
+                            return;
+                        }
+                        position = m_PendingFocusPosition.Value;
+                        m_PendingFocusPosition = null;
+                    }
+                    m_CamParser.SetFocusPosition(position);
+                    await Task.Delay(FocusPositionInterval).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex)
+            {
+                PTZLogger.Log.Error(ex, "Camera Handler {0} focus position failed", CameraName);
+                lock (m_FocusPositionLock)
+                    m_FocusPositionSending = false;
             }
         }
 

@@ -178,7 +178,7 @@ namespace UnitTestPTZPadController.DataAccessLayer
         [TestCase("00-09-90-50-01-02-03-04-FF", 0x1234)]
         public void ZoomPositionAnswerIsParsed(string message, int expected)
         {
-            Assert.IsTrue(CameraPTC140Parser.TryParseZoomPosition(message, out var position));
+            Assert.IsTrue(CameraPTC140Parser.TryParsePosition(message, out var position));
             Assert.AreEqual(expected, position);
         }
 
@@ -189,7 +189,7 @@ namespace UnitTestPTZPadController.DataAccessLayer
         [TestCase("garbage")]
         public void OtherRepliesAreNotAZoomPosition(string message)
         {
-            Assert.IsFalse(CameraPTC140Parser.TryParseZoomPosition(message, out _));
+            Assert.IsFalse(CameraPTC140Parser.TryParsePosition(message, out _));
         }
 
         [Test]

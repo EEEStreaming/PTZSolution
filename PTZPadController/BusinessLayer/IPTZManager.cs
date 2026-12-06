@@ -52,6 +52,13 @@ namespace PTZPadController.BusinessLayer
         public void CameraFocusModeManual();
         public void CameraFocusModeOnePush();
         public void CameraFocusOnePushTrigger();
+        /// <summary>
+        /// Manual focus slider: moves the focus of the preview camera named <paramref name="cameraName"/> to
+        /// <paramref name="percent"/> (0 = Far, 100 = Near), only when it is in manual focus.
+        /// </summary>
+        void CameraFocusPosition(string cameraName, double percent);
+        /// <summary>Focus positions of a camera for Far and Near (configuration, else the defaults).</summary>
+        FocusRange GetCameraFocusRange(string name);
 
 
         void AddCameraHandler(ICameraHandler camHandler);
@@ -80,7 +87,7 @@ namespace PTZPadController.BusinessLayer
         SpeedSettings Speeds { get; }
 
         /// <summary>Sets and saves the zoom speed of the program camera in live tracking (factor in percent of the sensitivity, lowest speed).</summary>
-        void SaveLiveZoomSpeed(short factorPercent, short min);
+        void SaveLiveZoomSpeed(short factorPercent, short min, bool? panTiltZoomCompensation = null);
 
         /// <summary>Name of the profile in use ("Default" for the configuration file).</summary>
         string ActiveProfile { get; }
