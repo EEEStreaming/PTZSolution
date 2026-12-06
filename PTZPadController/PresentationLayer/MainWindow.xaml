@@ -103,8 +103,12 @@
                     </Grid>
                 </Border>
 
-                <!--Pad Device-->
-                <Border Style="{StaticResource DeviceCard}">
+                <!--Pad Device: a click inverts the vertical axis of the joystick-->
+                <Border x:Name="PadCard" Style="{StaticResource DeviceCard}" Cursor="Hand"
+                        ToolTip="Click to invert the vertical axis of the joystick (or put it back). The icon is upside down when it is inverted.">
+                    <Border.InputBindings>
+                        <MouseBinding Gesture="LeftClick" Command="{Binding ToggleInverseYAxis}"/>
+                    </Border.InputBindings>
                     <Grid Margin="5">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition />

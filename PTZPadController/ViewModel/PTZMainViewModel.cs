@@ -246,6 +246,9 @@ namespace PTZPadController.ViewModel
         /// <summary>Button "Live tracking": program camera in preview, or back to another camera.</summary>
         public ICommand ToggleLiveTracking { get; }
 
+        /// <summary>Click on the pad icon: inverts the vertical axis of the joystick, or puts it back.</summary>
+        public ICommand ToggleInverseYAxis { get; }
+
         private void LiveTrackingNotification(NotificationMessage<bool> msg)
         {
             if (msg.Notification == NotificationSource.LiveTrackingChanged)
@@ -308,6 +311,8 @@ namespace PTZPadController.ViewModel
             MessengerInstance.Register<NotificationMessage<short>>(this, CameraSensitivityNotification);
             MessengerInstance.Register<NotificationMessage<bool>>(this, LiveTrackingNotification);
             ToggleLiveTracking = new RelayCommand(() => m_PtzManager.ToggleLiveTracking());
+            ToggleInverseYAxis = new RelayCommand(() => m_PtzManager.ToggleInverseYAxis());
+            Pad.InverseAxeY = m_PtzManager.InverseYAxis;
             _CameraSensitivity = m_PtzManager.CameraSensitivity;
 
 
