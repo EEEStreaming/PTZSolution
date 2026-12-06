@@ -148,6 +148,36 @@ namespace UnitTestPTZPadController.BusinessLayer
         }
 
         [Test]
+        public void AdaptiveZoomIsSetForEachProfile()
+        {
+            var f = new PTZManagerFixture(camSpeed: Speeds());
+            try
+            {
+                ConfigurationFileParser.SaveConfiguration(f.Configuration, f.ConfigurationFile);
+                Assert.IsFalse(f.Manager.Speeds.PanTiltZoomCompensation, "off when the key is missing");
+
+                f.Manager.CreateProfile("Alice");
+                f.Manager.SaveLiveZoomSpeed(200, 3, true);
+                Assert.IsTrue(f.Manager.Speeds.PanTiltZoomCompensation, "used at once");
+
+                f.Manager.SwitchProfile(ProfileStore.DefaultName);
+                Assert.IsFalse(f.Manager.Speeds.PanTiltZoomCompensation, "the default profile keeps it off");
+
+                f.Manager.SwitchProfile("Alice");
+                Assert.IsTrue(f.Manager.Speeds.PanTiltZoomCompensation);
+
+                f.Manager.SaveLiveZoomSpeed(200, 3);
+                Assert.IsTrue(f.Manager.Speeds.PanTiltZoomCompensation, "null leaves it as it is");
+                f.Manager.SaveLiveZoomSpeed(200, 3, false);
+                Assert.IsFalse(f.Manager.Speeds.PanTiltZoomCompensation);
+            }
+            finally
+            {
+                f.ShutDown();
+            }
+        }
+
+        [Test]
         public void ActiveProfileIsUsedAtTheNextStart()
         {
             var f = new PTZManagerFixture(camSpeed: Speeds());

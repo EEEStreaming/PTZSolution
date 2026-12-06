@@ -82,6 +82,10 @@
                                 Value="{Binding LiveZoomMin}" VerticalAlignment="Center"
                                 ToolTip="The zoom never goes slower than this speed, even with the speed slider at its lowest"/>
                     </DockPanel>
+                    <TextBlock Text="Adaptive zoom" FontWeight="Bold" Margin="0,16,0,0"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,10"
+                               Text="The pan/tilt slows down when the camera is zoomed in, so that the picture moves at about the same speed whatever the zoom. Applies to the pad and the mouse."/>
+                    <CheckBox x:Name="PanTiltZoomCompensationCheckBox" Content="Slow down the pan/tilt when zoomed in" IsChecked="{Binding PanTiltZoomCompensation}"/>
                 </StackPanel>
             </TabItem>
         </TabControl>

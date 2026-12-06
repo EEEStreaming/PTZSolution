@@ -86,6 +86,7 @@ namespace PTZPadController.ViewModel
             var speeds = manager.Speeds ?? new SpeedSettings();
             _LiveZoomFactorPercent = speeds.LiveZoomFactorPercent;
             _LiveZoomMin = speeds.LiveZoomMin;
+            _PanTiltZoomCompensation = speeds.PanTiltZoomCompensation;
         }
 
         /// <summary>Highest live zoom factor offered, in percent of the sensitivity.</summary>
@@ -105,6 +106,14 @@ namespace PTZPadController.ViewModel
         {
             get => _LiveZoomMin;
             set => Set(ref _LiveZoomMin, Math.Clamp(value, (short)0, SpeedSettings.MaxSpeed));
+        }
+
+        private bool _PanTiltZoomCompensation;
+        /// <summary>Adaptive zoom: the pan/tilt slows down when the camera is zoomed in (CamSpeed PanTiltZoomCompensation).</summary>
+        public bool PanTiltZoomCompensation
+        {
+            get => _PanTiltZoomCompensation;
+            set => Set(ref _PanTiltZoomCompensation, value);
         }
 
         private static void DispatchToUi(Action action)
@@ -228,7 +237,7 @@ namespace PTZPadController.ViewModel
             if (string.IsNullOrEmpty(SelectedDevice))
             {
                 Error = null;
-                m_Manager.SaveLiveZoomSpeed(LiveZoomFactorPercent, LiveZoomMin);
+                m_Manager.SaveLiveZoomSpeed(LiveZoomFactorPercent, LiveZoomMin, PanTiltZoomCompensation);
                 return true;
             }
             var commands = GamePadMapping.ToModel(Rows.Select(r => new KeyValuePair<HIDGamePadCommands, GamePadMappingChoice>(r.Control, r.Choice)), out string error);
@@ -238,7 +247,7 @@ namespace PTZPadController.ViewModel
                 return false;
             }
             Error = null;
-            m_Manager.SaveLiveZoomSpeed(LiveZoomFactorPercent, LiveZoomMin);
+            m_Manager.SaveLiveZoomSpeed(LiveZoomFactorPercent, LiveZoomMin, PanTiltZoomCompensation);
             m_HidParser.SetGamePads(m_Manager.SaveGamePadMapping(SelectedDevice, commands));
             return true;
         }

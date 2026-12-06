@@ -82,6 +82,48 @@ namespace PTZPadController.ViewModel
         }
         private ECameraFocusMode? _FocusMode;
 
+        /// <summary>
+        /// Manual focus slider, 0 = Far .. 100 = Near. Set by the operator: moves the focus (preview camera in manual
+        /// focus only). Follows the focus position answered by the camera.
+        /// </summary>
+        public double FocusPercent
+        {
+            get { return _FocusPercent; }
+            set
+            {
+                double percent = Math.Clamp(value, 0.0, 100.0);
+                if (_FocusPercent == percent) return;
+                _FocusPercent = percent;
+                RaisePropertyChanged("FocusPercent");
+                _Manager.CameraFocusPosition(_Name, percent);
+            }
+        }
+        private double _FocusPercent = 50.0;
+
+        /// <summary>Focus position as sent to the camera (hex), "-" until known. Helps to set the focus range of a lens.</summary>
+        public string FocusPositionText
+        {
+            get { return _FocusPosition.HasValue ? _FocusPosition.Value.ToString("X4") + "h" : "-"; }
+        }
+        private int? _FocusPosition;
+
+        /// <summary>
+        /// A focus position from the camera (or sent): moves the slider without sending it back. A position matching
+        /// the slider within half a step is the echo of a drag: the slider is left where the operator holds it.
+        /// </summary>
+        private void UpdateFocusPosition(int? position)
+        {
+            _FocusPosition = position;
+            RaisePropertyChanged("FocusPositionText");
+            if (!position.HasValue)
+                return;
+            double percent = _Manager.GetCameraFocusRange(_Name).ToPercent(position.Value);
+            if (Math.Abs(percent - _FocusPercent) < 0.5)
+                return;
+            _FocusPercent = percent;
+            RaisePropertyChanged("FocusPercent");
+        }
+
         #endregion
 
         #region Construction/Destruction/Initialization
@@ -93,11 +135,14 @@ namespace PTZPadController.ViewModel
             _SourceStatus = CameraStatusEnum.Off;
             Connected = cam.Connected;
             _FocusMode = cam.FocusMode;
+            UpdateFocusPosition(cam.FocusPosition);
             // Raised on the socket thread: WPF marshals the change of a bound property to the UI thread.
             cam.PropertyChanged += (s, e) =>
             {
                 if (e.PropertyName == nameof(ICameraParserModel.FocusMode))
                     FocusMode = cam.FocusMode;
+                else if (e.PropertyName == nameof(ICameraParserModel.FocusPosition))
+                    UpdateFocusPosition(cam.FocusPosition);
             };
             AtemPreview = new RelayCommand(AtemSetPreviewExecute);
             MessengerInstance.Register<NotificationMessage<ISocketParser>>(this, SocketNotification);

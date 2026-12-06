@@ -515,6 +515,10 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
                 <!-- Indicator: mode of the camera, "?" until the camera answered -->
                 <Border Grid.Column="0" Margin="3" Padding="8,2" CornerRadius="6" BorderThickness="1" MinWidth="80"
                         BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
@@ -581,7 +585,7 @@
                     </Button.Style>
                 </Button>
                 <!-- One push trigger: only in one push mode -->
-                <Button Grid.Column="4" Content="OnePush" FontWeight="Bold" Command="{Binding CameraFocusOnePushTrigger}" ToolTip="Focus once (one push mode)">
+                <Button x:Name="SetFocusButton" Grid.Column="4" Content="Set Focus" FontWeight="Bold" Command="{Binding CameraFocusOnePushTrigger}" ToolTip="Focus once now on what is in the picture (one push mode)">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource FocusModeButton}">
                             <Setter Property="IsEnabled" Value="False"/>
@@ -593,6 +597,33 @@
                         </Style>
                     </Button.Style>
                 </Button>
+                <!-- Manual focus slider: only in manual mode, Far on the left, Near on the right -->
+                <Grid x:Name="ManualFocusPanel" Grid.Row="1" Grid.ColumnSpan="5" Margin="3,2,3,0">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding PreviewCamera.FocusMode}" Value="{x:Static dal:ECameraFocusMode.Manual}">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Far" VerticalAlignment="Center" Margin="3,0,6,0"/>
+                    <Slider x:Name="ManualFocusSlider" Grid.Column="1" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5"
+                            IsMoveToPointEnabled="True" VerticalAlignment="Center" Value="{Binding PreviewCamera.FocusPercent, Mode=TwoWay}"
+                            ToolTip="Focus of the preview camera: Far (left) to Near (right)"/>
+                    <TextBlock Grid.Column="2" Text="Near" VerticalAlignment="Center" Margin="6,0,6,0"/>
+                    <TextBlock Grid.Column="3" Text="{Binding PreviewCamera.FocusPositionText, FallbackValue='-'}" FontSize="10" MinWidth="40"
+                               TextAlignment="Right" VerticalAlignment="Center" Opacity="0.7"
+                               ToolTip="Focus position sent to the camera (to set FocusPositionFar / FocusPositionNear of the camera)"/>
+                </Grid>
             </Grid>
         </GroupBox>
         </StackPanel>

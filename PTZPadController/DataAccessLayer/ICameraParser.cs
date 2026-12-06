@@ -36,6 +36,9 @@ namespace PTZPadController.DataAccessLayer
         public void FocusModeOnePush();
         public void FocusOnePushTrigger();
         public void InquireFocusMode();
+        /// <summary>Focus Direct: moves the focus to a position (manual focus only).</summary>
+        public void SetFocusPosition(int position);
+        public void InquireFocusPosition();
     }
 
     public interface ICameraParserModel : INotifyPropertyChanged
@@ -46,5 +49,7 @@ namespace PTZPadController.DataAccessLayer
         public int? ZoomPosition { get; }
         /// <summary>Focus mode of the camera, null when unknown.</summary>
         public ECameraFocusMode? FocusMode { get; }
+        /// <summary>Last focus position sent to or answered by the camera, null when unknown.</summary>
+        public int? FocusPosition { get; }
     }
 }

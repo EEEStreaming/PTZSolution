@@ -342,6 +342,8 @@ namespace UnitTestPTZPadController.BusinessLayer
         }
 
         public ECameraFocusMode? FocusMode => ECameraFocusMode.Auto;
+        public int? FocusPosition => null;
+        public void SetFocusPosition(int position) { }
 
         void ICameraHandler.ZoomTele(short zoomSpeed)
         {
