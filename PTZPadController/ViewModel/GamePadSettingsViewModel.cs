@@ -87,6 +87,7 @@ namespace PTZPadController.ViewModel
             _LiveZoomFactorPercent = speeds.LiveZoomFactorPercent;
             _LiveZoomMin = speeds.LiveZoomMin;
             _PanTiltZoomCompensation = speeds.PanTiltZoomCompensation;
+            _InverseYAxis = speeds.InverseYAxis;
         }
 
         /// <summary>Highest live zoom factor offered, in percent of the sensitivity.</summary>
@@ -106,6 +107,14 @@ namespace PTZPadController.ViewModel
         {
             get => _LiveZoomMin;
             set => Set(ref _LiveZoomMin, Math.Clamp(value, (short)0, SpeedSettings.MaxSpeed));
+        }
+
+        private bool _InverseYAxis;
+        /// <summary>Vertical axis of the joystick inverted in the profile (CamSpeed InverseYAxis).</summary>
+        public bool InverseYAxis
+        {
+            get => _InverseYAxis;
+            set => Set(ref _InverseYAxis, value);
         }
 
         private bool _PanTiltZoomCompensation;
@@ -237,7 +246,7 @@ namespace PTZPadController.ViewModel
             if (string.IsNullOrEmpty(SelectedDevice))
             {
                 Error = null;
-                m_Manager.SaveLiveZoomSpeed(LiveZoomFactorPercent, LiveZoomMin, PanTiltZoomCompensation);
+                m_Manager.SaveLiveZoomSpeed(LiveZoomFactorPercent, LiveZoomMin, PanTiltZoomCompensation, InverseYAxis);
                 return true;
             }
             var commands = GamePadMapping.ToModel(Rows.Select(r => new KeyValuePair<HIDGamePadCommands, GamePadMappingChoice>(r.Control, r.Choice)), out string error);
@@ -247,7 +256,7 @@ namespace PTZPadController.ViewModel
                 return false;
             }
             Error = null;
-            m_Manager.SaveLiveZoomSpeed(LiveZoomFactorPercent, LiveZoomMin, PanTiltZoomCompensation);
+            m_Manager.SaveLiveZoomSpeed(LiveZoomFactorPercent, LiveZoomMin, PanTiltZoomCompensation, InverseYAxis);
             m_HidParser.SetGamePads(m_Manager.SaveGamePadMapping(SelectedDevice, commands));
             return true;
         }

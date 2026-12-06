@@ -20,6 +20,8 @@ namespace PTZPadController.BusinessLayer
         public const string PanTiltAtFullTelePercentKey = "PanTiltAtFullTelePercent";
         /// <summary>Zoom position answered by the camera at full tele (0 is full wide).</summary>
         public const string ZoomPositionMaxKey = "ZoomPositionMax";
+        /// <summary>1: the vertical axis of the joystick is inverted at the start and when the profile is chosen, 0: normal.</summary>
+        public const string InverseYAxisKey = "InverseYAxis";
 
         public const short DefaultLiveZoomFactorPercent = 200;
         public const short DefaultLiveZoomMin = 3;
@@ -40,6 +42,9 @@ namespace PTZPadController.BusinessLayer
 
         public short ZoomPositionMax { get; set; } = DefaultZoomPositionMax;
 
+        /// <summary>Vertical axis of the joystick inverted at the start. Off when the key is missing.</summary>
+        public bool InverseYAxis { get; set; }
+
         public static SpeedSettings FromConfiguration(IDictionary<string, short> camSpeed)
         {
             var settings = new SpeedSettings();
@@ -56,6 +61,8 @@ namespace PTZPadController.BusinessLayer
                 settings.PanTiltAtFullTelePercent = Math.Clamp(tele, (short)1, (short)100);
             if (camSpeed.TryGetValue(ZoomPositionMaxKey, out var zoomMax) && zoomMax > 0)
                 settings.ZoomPositionMax = zoomMax;
+            if (camSpeed.TryGetValue(InverseYAxisKey, out var inverse))
+                settings.InverseYAxis = inverse != 0;
             return settings;
         }
 

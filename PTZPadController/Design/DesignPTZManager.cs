@@ -198,7 +198,11 @@ namespace PTZPadController.Design
 
         public SpeedSettings Speeds { get; } = new SpeedSettings();
 
-        public void SaveLiveZoomSpeed(short factorPercent, short min, bool? panTiltZoomCompensation = null) { }
+        public void SaveLiveZoomSpeed(short factorPercent, short min, bool? panTiltZoomCompensation = null, bool? inverseYAxis = null) { }
+
+        public bool InverseYAxis => false;
+
+        public void ToggleInverseYAxis() { }
 
         public string ActiveProfile => ProfileStore.DefaultName;
 

@@ -20,6 +20,11 @@
                         <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,8"
                                    Text="Press a button or move an axis of the gamepad: its row is highlighted. Then choose the command. A new gamepad appears in the list as soon as one of its buttons is pressed. The gamepad sends no command while this window is open."/>
                     </StackPanel>
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                        <CheckBox x:Name="InverseYAxisCheckBox" Content="Invert the vertical axis of the joystick" IsChecked="{Binding InverseYAxis}"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0"
+                                   Text="Saved in the profile: the joystick starts this way. The pad button and a click on the pad icon of the main window still change it for the moment."/>
+                    </StackPanel>
                     <DataGrid x:Name="ControlGrid" ItemsSource="{Binding Rows}" AutoGenerateColumns="False" CanUserAddRows="False"
                               CanUserDeleteRows="False" CanUserSortColumns="False" HeadersVisibility="Column" SelectionMode="Single"
                               GridLinesVisibility="Horizontal">

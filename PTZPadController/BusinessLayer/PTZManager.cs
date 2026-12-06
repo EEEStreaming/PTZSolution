@@ -444,17 +444,38 @@ namespace PTZPadController.BusinessLayer
         /// at least <paramref name="min"/>. Used at once and saved in the active profile.
         /// </summary>
         /// <param name="panTiltZoomCompensation">Adaptive zoom on or off; null leaves it as it is.</param>
-        public void SaveLiveZoomSpeed(short factorPercent, short min, bool? panTiltZoomCompensation = null)
+        /// <param name="inverseYAxis">
+        /// Vertical axis of the joystick inverted in this profile; null leaves it as it is. Used at once when it
+        /// changes; otherwise a direction chosen with the pad button or the pad icon stays.
+        /// </param>
+        public void SaveLiveZoomSpeed(short factorPercent, short min, bool? panTiltZoomCompensation = null, bool? inverseYAxis = null)
         {
+            bool inverseChanged = inverseYAxis.HasValue && inverseYAxis.Value != (m_SpeedSettings?.InverseYAxis ?? false);
             var camSpeed = new Dictionary<string, short>(m_Profile.CamSpeed);
             camSpeed[SpeedSettings.LiveZoomFactorPercentKey] = Math.Max((short)0, factorPercent);
             camSpeed[SpeedSettings.LiveZoomMinKey] = Math.Clamp(min, (short)0, SpeedSettings.MaxSpeed);
             if (panTiltZoomCompensation.HasValue)
                 camSpeed[SpeedSettings.PanTiltZoomCompensationKey] = (short)(panTiltZoomCompensation.Value ? 1 : 0);
+            if (inverseYAxis.HasValue)
+                camSpeed[SpeedSettings.InverseYAxisKey] = (short)(inverseYAxis.Value ? 1 : 0);
             m_Profile = new ProfileModel { CamSpeed = camSpeed, GamePads = m_Profile.GamePads };
             m_SpeedSettings = SpeedSettings.FromConfiguration(camSpeed);
             SaveProfile();
-            PTZLogger.Log.Info("Live zoom speed saved in the profile {0}: factor {1}%, min {2}, adaptive zoom {3}", m_ProfileName, m_SpeedSettings.LiveZoomFactorPercent, m_SpeedSettings.LiveZoomMin, m_SpeedSettings.PanTiltZoomCompensation);
+            if (inverseChanged)
+                m_PadHandler?.SetInverseY(inverseYAxis.Value);
+            PTZLogger.Log.Info("Live zoom speed saved in the profile {0}: factor {1}%, min {2}, adaptive zoom {3}, vertical axis inverted {4}", m_ProfileName, m_SpeedSettings.LiveZoomFactorPercent, m_SpeedSettings.LiveZoomMin, m_SpeedSettings.PanTiltZoomCompensation, m_SpeedSettings.InverseYAxis);
+        }
+
+        /// <summary>True when the vertical axis of the joystick is inverted now.</summary>
+        public bool InverseYAxis => m_PadHandler?.InverseY ?? m_SpeedSettings?.InverseYAxis ?? false;
+
+        /// <summary>Inverts the vertical axis of the joystick, or puts it back, until the next start or profile change.</summary>
+        public void ToggleInverseYAxis()
+        {
+            if (m_PadHandler == null)
+                return;
+            m_PadHandler.ToggleInverseY();
+            PTZLogger.Log.Info("Vertical axis of the joystick inverted from the interface: {0}", m_PadHandler.InverseY);
         }
         #endregion
 
