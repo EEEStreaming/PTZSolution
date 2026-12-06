@@ -87,7 +87,14 @@ namespace PTZPadController.BusinessLayer
         SpeedSettings Speeds { get; }
 
         /// <summary>Sets and saves the zoom speed of the program camera in live tracking (factor in percent of the sensitivity, lowest speed).</summary>
-        void SaveLiveZoomSpeed(short factorPercent, short min, bool? panTiltZoomCompensation = null);
+        /// <param name="inverseYAxis">Vertical axis of the joystick inverted in this profile; null leaves it as it is.</param>
+        void SaveLiveZoomSpeed(short factorPercent, short min, bool? panTiltZoomCompensation = null, bool? inverseYAxis = null);
+
+        /// <summary>True when the vertical axis of the joystick is inverted now.</summary>
+        bool InverseYAxis { get; }
+
+        /// <summary>Inverts the vertical axis of the joystick, or puts it back, until the next start or profile change.</summary>
+        void ToggleInverseYAxis();
 
         /// <summary>Name of the profile in use ("Default" for the configuration file).</summary>
         string ActiveProfile { get; }

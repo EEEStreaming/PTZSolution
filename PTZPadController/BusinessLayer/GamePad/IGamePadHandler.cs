@@ -36,6 +36,10 @@ namespace PTZPadController.BusinessLayer
         void CameraNextSensitivity(ButtonCommand button);
         void CameraSetSensitivity(double x);
         void InverseYAxis(ButtonCommand button);
+        /// <summary>Inverts the vertical axis of the joystick, or puts it back (button of the interface).</summary>
+        void ToggleInverseY();
+        /// <summary>Sets the vertical axis of the joystick inverted or not.</summary>
+        void SetInverseY(bool inverse);
         public void CameraProgramSetPreview(ButtonCommand button);
 
         void SwitcherCut(ButtonCommand button);

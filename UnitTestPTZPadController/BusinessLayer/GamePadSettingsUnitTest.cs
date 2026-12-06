@@ -166,7 +166,7 @@ namespace UnitTestPTZPadController.BusinessLayer
             Assert.IsNull(vm.SelectedDevice);
             Assert.IsTrue(vm.Save());
             Assert.IsNull(vm.Error);
-            m_Manager.Received(1).SaveLiveZoomSpeed(150, SpeedSettings.DefaultLiveZoomMin, false);
+            m_Manager.Received(1).SaveLiveZoomSpeed(150, SpeedSettings.DefaultLiveZoomMin, false, false);
             m_Manager.DidNotReceive().SaveGamePadMapping(Arg.Any<string>(), Arg.Any<List<MappCommnadModel>>());
         }
 
@@ -187,7 +187,7 @@ namespace UnitTestPTZPadController.BusinessLayer
             vm.LiveZoomMin = 4;
             Assert.IsTrue(vm.Save());
 
-            m_Manager.Received(1).SaveLiveZoomSpeed(GamePadSettingsViewModel.MaxLiveZoomFactorPercent, 4, false);
+            m_Manager.Received(1).SaveLiveZoomSpeed(GamePadSettingsViewModel.MaxLiveZoomFactorPercent, 4, false, false);
         }
 
         [Test]
@@ -203,7 +203,7 @@ namespace UnitTestPTZPadController.BusinessLayer
             vm.PanTiltZoomCompensation = false;
             Assert.IsTrue(vm.Save());
 
-            m_Manager.Received(1).SaveLiveZoomSpeed(Arg.Any<short>(), Arg.Any<short>(), false);
+            m_Manager.Received(1).SaveLiveZoomSpeed(Arg.Any<short>(), Arg.Any<short>(), false, Arg.Any<bool?>());
         }
 
         [Test]
@@ -214,7 +214,7 @@ namespace UnitTestPTZPadController.BusinessLayer
 
             Assert.IsFalse(vm.Save());
 
-            m_Manager.DidNotReceive().SaveLiveZoomSpeed(Arg.Any<short>(), Arg.Any<short>(), Arg.Any<bool?>());
+            m_Manager.DidNotReceive().SaveLiveZoomSpeed(Arg.Any<short>(), Arg.Any<short>(), Arg.Any<bool?>(), Arg.Any<bool?>());
         }
     }
 }
