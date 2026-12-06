@@ -39,7 +39,7 @@ namespace PTZPadController.ViewModel
         private ImageSource _Preset7Image;
         private ImageSource _Preset8Image;
         private PresetStatusEnum _PresetStatus;
-        private ECameraFocusMode _CameraFocusMode;
+        private CameraViewModel _PreviewCamera;
 
         public DeviceItemViewModel Switcher {
             get { return _Switcher; }
@@ -161,14 +161,15 @@ namespace PTZPadController.ViewModel
         }
 
         
-        public ECameraFocusMode CameraFocusMode
+        /// <summary>Camera of the ATEM preview, the one the pad drives (also the program camera in live tracking).</summary>
+        public CameraViewModel PreviewCamera
         {
-            get { return _CameraFocusMode; }
+            get { return _PreviewCamera; }
             set
             {
-                if (_CameraFocusMode == value) return;
-                _CameraFocusMode = value;
-                RaisePropertyChanged("CameraFocusMode");
+                if (_PreviewCamera == value) return;
+                _PreviewCamera = value;
+                RaisePropertyChanged("PreviewCamera");
             }
         }
 
@@ -200,13 +201,71 @@ namespace PTZPadController.ViewModel
 
         public ObservableCollection<CameraViewModel> Cameras { get; set; }
 
+        private short _CameraSensitivity;
+
+        /// <summary>
+        /// Speed of the program camera in live tracking (0..10). The slider sets it, and follows the value
+        /// set by the pad (<see cref="NotificationSource.CameraSensitivityChanged"/>).
+        /// </summary>
+        public double CameraSensitivity
+        {
+            get { return _CameraSensitivity; }
+            set
+            {
+                short sensitivity = (short)Math.Round(value);
+                if (_CameraSensitivity == sensitivity) return;
+                _CameraSensitivity = sensitivity;
+                RaisePropertyChanged("CameraSensitivity");
+                m_PtzManager.CameraSensitivity = sensitivity;
+            }
+        }
+
+        private void CameraSensitivityNotification(NotificationMessage<short> msg)
+        {
+            if (msg.Notification != NotificationSource.CameraSensitivityChanged || _CameraSensitivity == msg.Content)
+                return;
+            // From the pad (HID thread): WPF marshals the change of a bound property to the UI thread.
+            _CameraSensitivity = msg.Content;
+            RaisePropertyChanged("CameraSensitivity");
+        }
+
+        private bool _IsLiveTracking;
+
+        /// <summary>The program camera is also in preview: the pad drives the camera on air.</summary>
+        public bool IsLiveTracking
+        {
+            get { return _IsLiveTracking; }
+            private set
+            {
+                if (_IsLiveTracking == value) return;
+                _IsLiveTracking = value;
+                RaisePropertyChanged("IsLiveTracking");
+            }
+        }
+
+        /// <summary>Button "Live tracking": program camera in preview, or back to another camera.</summary>
+        public ICommand ToggleLiveTracking { get; }
+
+        /// <summary>Click on the pad icon: inverts the vertical axis of the joystick, or puts it back.</summary>
+        public ICommand ToggleInverseYAxis { get; }
+
+        private void LiveTrackingNotification(NotificationMessage<bool> msg)
+        {
+            if (msg.Notification == NotificationSource.LiveTrackingChanged)
+                IsLiveTracking = msg.Content;
+        }
+
+        /// <summary>Pan/tilt with the mouse, held on the center button of the pad.</summary>
+        public IMouseHandler MouseControl { get; }
+
         /// <summary>
         /// Initializes a new instance of the PTZMainViewModel class.
         /// </summary>
         public PTZMainViewModel(IPTZManager manager)
         {
             m_PtzManager = manager;
-            CameraUp = new RelayCommand(CameraUpExecute);
+            MouseControl = new MouseHandler(manager);
+            CameraUp =new RelayCommand(CameraUpExecute);
             CameraUpLeft = new RelayCommand(CameraUpLeftExecute);
             CameraUpRight = new RelayCommand(CameraUpRightExecute);
             CameraDown = new RelayCommand(CameraDownExecute);
@@ -245,11 +304,16 @@ namespace PTZPadController.ViewModel
             Pad = new PadViewModel("Pad");
             
             MessengerInstance.Register<NotificationMessage<CameraStatusMessageArgs>>(this, CameraStatusChange);
-            MessengerInstance.Register<NotificationMessage<CameraFocusModeMessageArgs>>(this, CameraFocusModeChange);
             MessengerInstance.Register<NotificationMessage<ISwitcherParser>>(this, SwitcherNotification);
             MessengerInstance.Register<NotificationMessage<IHIDParser>>(this, HIDPNotification);
             MessengerInstance.Register<PresetStatusEnum>(this, PresetStatusNotification);
             MessengerInstance.Register<NotificationMessage<IGamePadHandler>>(this, GamePadNotification);
+            MessengerInstance.Register<NotificationMessage<short>>(this, CameraSensitivityNotification);
+            MessengerInstance.Register<NotificationMessage<bool>>(this, LiveTrackingNotification);
+            ToggleLiveTracking = new RelayCommand(() => m_PtzManager.ToggleLiveTracking());
+            ToggleInverseYAxis = new RelayCommand(() => m_PtzManager.ToggleInverseYAxis());
+            Pad.InverseAxeY = m_PtzManager.InverseYAxis;
+            _CameraSensitivity = m_PtzManager.CameraSensitivity;
 
 
             //Startup the whole system 
@@ -304,27 +368,13 @@ namespace PTZPadController.ViewModel
                     {
                         //Update preset icon list.
                         UpdatePresetIcons();
-
-                        //Get Focus Mode of the camera
-                        CameraFocusMode = m_PtzManager.GetCameraFocusMode(camera.Name);
                     }
                 }
-            }
-        }
 
-        private void CameraFocusModeChange(NotificationMessage<CameraFocusModeMessageArgs> obj)
-        {
-            if (obj.Notification == NotificationSource.CameraFocusModeChanged)
-            {
-                PTZLogger.Log.Debug("Camera {0} focus mode has changed to {1}", obj.Content.CameraName, obj.Content.Focus);
-
-                var camera = Cameras.FirstOrDefault(x => x.Name == obj.Content.CameraName && x.SourceStatus == CameraStatusEnum.Preview);
-                if (camera != null)
-                {
-                    //camera.FocusMode = obj.Content.Focus;
-                    CameraFocusMode = obj.Content.Focus;
-                    PTZLogger.Log.Debug("camera preview ({0}) focus mode changed ({1})!", obj.Content.CameraName, obj.Content.Focus);
-                }
+                // The program status of the camera put in preview (live tracking) comes after its preview status:
+                // ask the manager rather than relying on the last status.
+                var previewName = m_PtzManager.CameraPreview?.CameraName;
+                PreviewCamera = Cameras.FirstOrDefault(x => x.Name == previewName);
             }
         }
 

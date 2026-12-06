@@ -3,6 +3,7 @@ using PTZPadController.DataAccessLayer;
 using PTZPadController.Messages;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace PTZPadController.BusinessLayer
@@ -20,7 +21,8 @@ namespace PTZPadController.BusinessLayer
         private JoystickStateMachine m_ZoomState;
         private JoystickStateMachine m_PanState;
 
-        private bool m_InverseY;
+        // Read by the HID thread, changed by the pad button or the interface.
+        private volatile bool m_InverseY;
         private short m_CurrentSensitivity;
 
         public bool InverseY { get => m_InverseY; }
@@ -65,17 +67,9 @@ namespace PTZPadController.BusinessLayer
         {
             if (button == ButtonCommand.Down)
             {
+                // Same as the "Live tracking" button of the window: program camera in preview, or back to another camera.
                 if (App.Win != null)
-                {
-                    if (m_PtzManager.CameraPreview == m_PtzManager.CameraProgram)
-                    {
-                        this.CameraNextPreview(button);
-
-                    } else
-                    {
-                        App.Win.Dispatcher.Invoke(() => m_PtzManager.SetSwitcherPreview(m_PtzManager.CameraProgram.CameraName));
-                    }
-                }
+                    App.Win.Dispatcher.Invoke(() => m_PtzManager.ToggleLiveTracking());
             }
         }
 
@@ -358,11 +352,16 @@ namespace PTZPadController.BusinessLayer
         public void InverseYAxis(ButtonCommand button)
         {
             if (button == ButtonCommand.Down)
-            {
-                m_InverseY = !m_InverseY;
-                // Update interface
-                Messenger.Default.Send(new NotificationMessage<IGamePadHandler>(this, NotificationSource.InverseYAxis));
-            }
+                ToggleInverseY();
+        }
+
+        public void ToggleInverseY() => SetInverseY(!m_InverseY);
+
+        public void SetInverseY(bool inverse)
+        {
+            m_InverseY = inverse;
+            // Update interface
+            Messenger.Default.Send(new NotificationMessage<IGamePadHandler>(this, NotificationSource.InverseYAxis));
         }
 
         public void ConnectTo()
@@ -382,8 +381,24 @@ namespace PTZPadController.BusinessLayer
             m_CamSpeed = camSpeed;
             m_ZoomState = new JoystickStateMachine();
             m_PanState = new JoystickStateMachine();
-            m_InverseY = false;
+            m_InverseY = SpeedSettings.FromConfiguration(camSpeed).InverseYAxis;
             m_CurrentSensitivity = camSpeed["PanSpeedLow"];
+        }
+
+        public void ApplyProfile(Dictionary<string, short> camSpeed, List<HIDGamePadModel> gamePads)
+        {
+            if (camSpeed != null)
+            {
+                m_CamSpeed = camSpeed;
+                // "Next speed" goes on from a speed of the profile.
+                if (camSpeed.TryGetValue("PanSpeedLow", out var low) &&
+                    !new[] { "PanSpeedLow", "PanSpeedMedium", "PanSpeedHigh" }.Any(k => camSpeed.TryGetValue(k, out var s) && s == m_CurrentSensitivity))
+                    m_CurrentSensitivity = low;
+                // Each profile starts with its own direction of the vertical axis.
+                SetInverseY(SpeedSettings.FromConfiguration(camSpeed).InverseYAxis);
+            }
+            if (gamePads != null)
+                m_HidParser?.SetGamePads(gamePads);
         }
     }
 }

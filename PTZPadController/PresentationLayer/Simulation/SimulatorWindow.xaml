@@ -4,7 +4,7 @@
         xmlns:sim="clr-namespace:PTZPadController.PresentationLayer.Simulation"
         xmlns:svm="clr-namespace:PTZPadController.ViewModel.Simulation"
         xmlns:core="clr-namespace:PTZPadController.Simulation"
-        Title="Studio virtuel - PTZ Pad Controller (simulation)"
+        Title="Virtual studio - PTZ Pad Controller (simulation)"
         Width="1400" Height="780" MinWidth="900" MinHeight="500"
         Background="#FF14171C" Foreground="#FFE4E7EB" FontFamily="Segoe UI">
     <Window.Resources>
@@ -64,7 +64,7 @@
                                 <Run Text="{Binding Name, Mode=OneWay}"/>
                             </TextBlock>
                         </Border>
-                        <Border Style="{StaticResource ImageLabel}" HorizontalAlignment="Right" VerticalAlignment="Top" ToolTip="Lampe tally de la caméra (commandée par l'application)">
+                        <Border Style="{StaticResource ImageLabel}" HorizontalAlignment="Right" VerticalAlignment="Top" ToolTip="Tally light of the camera (driven by the application)">
                             <Ellipse Width="26" Height="26" Stroke="White" StrokeThickness="2">
                                 <Ellipse.Style>
                                     <Style TargetType="Ellipse">
@@ -88,7 +88,7 @@
                             </StackPanel>
                         </Border>
                         <Border Background="#C0000000" Visibility="{Binding CablePlugged, Converter={StaticResource InverseBoolToVisibility}}">
-                            <TextBlock Text="CÂBLE DÉBRANCHÉ" FontSize="40" FontWeight="Bold" Foreground="#FFFF6060"
+                            <TextBlock Text="CABLE UNPLUGGED" FontSize="40" FontWeight="Bold" Foreground="#FFFF6060"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                     </Grid>
@@ -106,7 +106,7 @@
         <!-- Multiview, scaled as a whole so that every image keeps its 16:9 ratio -->
         <DockPanel Grid.Column="0">
             <TextBlock DockPanel.Dock="Bottom" Margin="6,4" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
-                       Text="Pilotez les caméras depuis la fenêtre principale (boutons ou gamepad). Les images, les lampes tally et les positions ci-dessus reflètent exactement les commandes reçues par les caméras virtuelles et la fausse ATEM."/>
+                       Text="Drive the cameras from the main window (buttons or gamepad). The pictures, tally lights and positions above show exactly the commands received by the virtual cameras and the fake ATEM."/>
             <Viewbox Stretch="Uniform" VerticalAlignment="Top">
             <StackPanel Width="1320">
             <UniformGrid Rows="1" Columns="2">
@@ -166,16 +166,16 @@
                 <GroupBox>
                     <GroupBox.Header>
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="ATEM Mini Pro (virtuelle)" FontWeight="SemiBold"/>
+                            <TextBlock Text="ATEM Mini Pro (virtual)" FontWeight="SemiBold"/>
                             <Ellipse Width="10" Height="10" Margin="8,0,0,0" VerticalAlignment="Center">
                                 <Ellipse.Style>
                                     <Style TargetType="Ellipse">
                                         <Setter Property="Fill" Value="#FF666666"/>
-                                        <Setter Property="ToolTip" Value="Non connectée à l'application"/>
+                                        <Setter Property="ToolTip" Value="Not connected to the application"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding SwitcherConnected}" Value="True">
                                                 <Setter Property="Fill" Value="{StaticResource PreviewBrush}"/>
-                                                <Setter Property="ToolTip" Value="Connectée à l'application"/>
+                                                <Setter Property="ToolTip" Value="Connected to the application"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -241,24 +241,24 @@
                         <ProgressBar Height="6" Margin="2,6,2,0" Minimum="0" Maximum="1" Value="{Binding TransitionPosition, Mode=OneWay}"
                                      Foreground="#FFF0C030" Background="#FF2A2F38" BorderThickness="0"/>
                         <TextBlock Margin="2,6,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="11"
-                                   Text="Ces boutons simulent un opérateur qui appuie directement sur l'ATEM : l'application doit suivre."/>
+                                   Text="These buttons simulate an operator pressing the ATEM directly: the application must follow."/>
                     </StackPanel>
                 </GroupBox>
 
-                <GroupBox Header="Plan du studio">
+                <GroupBox Header="Studio plan">
                     <sim:StudioPlanView x:Name="PlanView" Height="300"/>
                 </GroupBox>
 
-                <GroupBox Header="Caméras virtuelles (interface web)">
+                <GroupBox Header="Virtual cameras (web interface)">
                     <ItemsControl ItemsSource="{Binding Cameras}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type svm:SimulatorCameraViewModel}">
                                 <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,4,0,6">
                                     <StackPanel>
                                         <DockPanel>
-                                            <CheckBox DockPanel.Dock="Right" Content="Câble réseau" Foreground="#FFE4E7EB" VerticalAlignment="Center"
+                                            <CheckBox DockPanel.Dock="Right" Content="Network cable" Foreground="#FFE4E7EB" VerticalAlignment="Center"
                                                       IsChecked="{Binding CablePlugged}"
-                                                      ToolTip="Décocher pour simuler une caméra débranchée : l'application doit se reconnecter seule quand elle est rebranchée."/>
+                                                      ToolTip="Uncheck to simulate an unplugged camera: the application must reconnect by itself when it is plugged in again."/>
                                             <TextBlock FontWeight="SemiBold">
                                                 <Run Text="{Binding Number, Mode=OneWay}"/>
                                                 <Run Text="·"/>
@@ -270,10 +270,10 @@
                                             <Run>
                                                 <Run.Style>
                                                     <Style TargetType="Run">
-                                                        <Setter Property="Text" Value="· application déconnectée"/>
+                                                        <Setter Property="Text" Value="· application disconnected"/>
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding ClientConnected}" Value="True">
-                                                                <Setter Property="Text" Value="· application connectée"/>
+                                                                <Setter Property="Text" Value="· application connected"/>
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -294,7 +294,7 @@
                                                     </Style>
                                                 </Button.Style>
                                             </Button>
-                                            <Button Content="MF" Command="{Binding FocusManualCommand}" ToolTip="Focus manuel">
+                                            <Button Content="MF" Command="{Binding FocusManualCommand}" ToolTip="Manual focus">
                                                 <Button.Style>
                                                     <Style TargetType="Button" BasedOn="{StaticResource SmallButton}">
                                                         <Style.Triggers>
@@ -318,9 +318,9 @@
                                                     </Style>
                                                 </Button.Style>
                                             </Button>
-                                            <Button Content="Push" Command="{Binding FocusTriggerCommand}" Style="{StaticResource SmallButton}" ToolTip="Déclencher la mise au point one push"/>
-                                            <RepeatButton Content="Près" Command="{Binding FocusNearCommand}" Style="{StaticResource SmallButton}" Interval="40" Delay="250" ToolTip="Mise au point plus proche (passe en MF)"/>
-                                            <RepeatButton Content="Loin" Command="{Binding FocusFarCommand}" Style="{StaticResource SmallButton}" Interval="40" Delay="250" ToolTip="Mise au point plus loin (passe en MF)"/>
+                                            <Button Content="Push" Command="{Binding FocusTriggerCommand}" Style="{StaticResource SmallButton}" ToolTip="One push focus trigger"/>
+                                            <RepeatButton Content="Near" Command="{Binding FocusNearCommand}" Style="{StaticResource SmallButton}" Interval="40" Delay="250" ToolTip="Focus nearer (switches to MF)"/>
+                                            <RepeatButton Content="Far" Command="{Binding FocusFarCommand}" Style="{StaticResource SmallButton}" Interval="40" Delay="250" ToolTip="Focus farther (switches to MF)"/>
                                         </WrapPanel>
                                     </StackPanel>
                                 </Border>

@@ -35,21 +35,120 @@ namespace PTZPadController.DataAccessLayer
 
         public string CameraName { get { return m_SocketClient?.SocketName; } }
 
-        protected ECameraFocusMode eFocusMode { get; private set; }
-
-
         #region CompletionMessage and Gets
+        private ECameraFocusMode? m_FocusMode;
+
+        /// <summary>
+        /// Focus mode of the camera: set when a focus mode command is sent, then confirmed (or corrected)
+        /// by the answer to the focus mode inquiry. Null until known.
+        /// </summary>
+        public ECameraFocusMode? FocusMode
+        {
+            get => m_FocusMode;
+            private set
+            {
+                if (m_FocusMode == value)
+                    return;
+                m_FocusMode = value;
+                NotifyPropertyChanged(nameof(FocusMode));
+            }
+        }
+
+        private int? m_ZoomPosition;
+
+        /// <summary>Last zoom position answered by the camera (0 = wide), null until the first answer.</summary>
+        public int? ZoomPosition
+        {
+            get => m_ZoomPosition;
+            private set
+            {
+                if (m_ZoomPosition == value)
+                    return;
+                m_ZoomPosition = value;
+                NotifyPropertyChanged(nameof(ZoomPosition));
+            }
+        }
+
+        private int? m_FocusPosition;
+
+        /// <summary>
+        /// Focus position: set when a Focus Direct is sent, then replaced by the answer to the focus position inquiry.
+        /// Null until known.
+        /// </summary>
+        public int? FocusPosition
+        {
+            get => m_FocusPosition;
+            private set
+            {
+                if (m_FocusPosition == value)
+                    return;
+                m_FocusPosition = value;
+                NotifyPropertyChanged(nameof(FocusPosition));
+            }
+        }
+
+        /// <summary>The zoom and focus position inquiries have the same 4-nibble answer: the pending ones tell them apart.</summary>
+        private enum PositionInquiry { Zoom, Focus }
+
+        /// <summary>
+        /// Position inquiries sent and not answered yet, oldest first. The camera answers in order on the socket.
+        /// An inquiry not answered within <see cref="PositionInquiryTimeout"/> (refused, lost) is dropped, so that a
+        /// missing answer does not shift all the next ones.
+        /// </summary>
+        private readonly Queue<(PositionInquiry Kind, DateTime SentUtc)> m_PendingPositionInquiries = new Queue<(PositionInquiry, DateTime)>();
+        private readonly object m_InquiryLock = new object();
+
+        public static TimeSpan PositionInquiryTimeout { get; set; } = TimeSpan.FromSeconds(1);
+
+        /// <summary>Kind of the oldest pending position inquiry: a 4-nibble answer without pending inquiry is a zoom position.</summary>
+        private PositionInquiry TakePendingPositionInquiry()
+        {
+            var now = DateTime.UtcNow;
+            lock (m_InquiryLock)
+            {
+                while (m_PendingPositionInquiries.Count > 0)
+                {
+                    var pending = m_PendingPositionInquiries.Dequeue();
+                    if (now - pending.SentUtc <= PositionInquiryTimeout)
+                        return pending.Kind;
+                }
+            }
+            return PositionInquiry.Zoom;
+        }
+
         public void CompletionMessage(string message)
         {
-            PTZLogger.Log.Info("CompletionMessage {0} Message reçu {1}", CameraName, message);
             var kind = ClassifyReply(message);
+            if (kind == CameraReplyKind.Other && TryParsePosition(message, out var position))
+            {
+                if (TakePendingPositionInquiry() == PositionInquiry.Focus)
+                {
+                    PTZLogger.Log.Info("CompletionMessage {0} focus position {1:X4}h", CameraName, position);
+                    FocusPosition = position;
+                }
+                else
+                {
+                    // Inquiry answers can be frequent (zoom tracking): not worth an Info line each.
+                    PTZLogger.Log.Debug("CompletionMessage {0} zoom position {1}", CameraName, position);
+                    ZoomPosition = position;
+                }
+                return;
+            }
+            if (kind == CameraReplyKind.Other && TryParseFocusMode(message, out var focusMode))
+            {
+                PTZLogger.Log.Info("CompletionMessage {0} focus mode {1}", CameraName, focusMode);
+                FocusMode = focusMode;
+                return;
+            }
+
+            PTZLogger.Log.Info("CompletionMessage {0} Message received {1}", CameraName, message);
             switch (kind)
             {
                 case CameraReplyKind.Ok:
                     PTZLogger.Log.Debug("CompletionMessage {0} Message ok", CameraName);
                     break;
                 case CameraReplyKind.Other:
-                    PTZLogger.Log.Debug("CompletionMessage {0} message non traité: {1}", CameraName, message);
+                    PTZLogger.Log.Debug("CompletionMessage {0} message not handled: {1}", CameraName, message);
                     break;
                 default:
                     // The camera refused the command (it was not executed): worth seeing in the log.
@@ -100,19 +199,59 @@ namespace PTZPadController.DataAccessLayer
             }
         }
 
-        //public void FocusMode()
-        //{
-        //    PTZLogger.Log.Info("FocusMode()");
-        //    if (m_SocketClient != null && m_SocketClient.Connected)
-        //    {
-        //        eFocusMode = ECameraFocusMode.Unknown;
-        //        byte[] data = new byte[] { 0x00, 0x08, 0x81, 0x09, 0x04, 0x38, 0xFF };
-        //        //PTZLogger.Log.Debug("data:{0}", BitConverter.ToString(data));
-        //        m_SocketClient.SendData(data);
+        /// <summary>Parses the hex bytes "00-LL-90-50-..." of a reply received from the socket. Null if malformed.</summary>
+        private static byte[] ParseReplyBytes(string message)
+        {
+            try
+            {
+                return message.Split('-').Select(h => Convert.ToByte(h, 16)).ToArray();
+            }
+            catch (Exception ex) when (ex is FormatException || ex is OverflowException || ex is ArgumentException)
+            {
+                return null;
+            }
+        }
 
-        //        PTZLogger.Log.Info("FocusMode() {0} FocusMode:{1}", CameraName, eFocusMode);
-        //    }
-        //}
+        /// <summary>
+        /// Answer to a position inquiry: zoom (81 09 04 47 FF) or focus (81 09 04 48 FF), both 90 50 0p 0q 0r 0s FF,
+        /// position pqrs. The pending inquiries tell which one it answers.
+        /// </summary>
+        public static bool TryParsePosition(string message, out int position)
+        {
+            position = 0;
+            var bytes = ParseReplyBytes(message);
+            if (bytes == null || bytes.Length != 9 || bytes[0] != 0x00 || bytes[1] != 0x09
+                || bytes[2] != 0x90 || bytes[3] != 0x50 || bytes[8] != 0xFF)
+                return false;
+
+            for (int i = 4; i < 8; i++)
+            {
+                if (bytes[i] > 0x0F)
+                    return false;
+                position = (position << 4) | bytes[i];
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Answer to the focus mode inquiry (81 09 04 38 FF): 90 50 mm FF, mm = 02 auto, 03 manual, 04 one push.
+        /// Only the focus mode is inquired with a 1-byte answer.
+        /// </summary>
+        public static bool TryParseFocusMode(string message, out ECameraFocusMode mode)
+        {
+            mode = ECameraFocusMode.Auto;
+            var bytes = ParseReplyBytes(message);
+            if (bytes == null || bytes.Length != 6 || bytes[0] != 0x00 || bytes[2] != 0x90 || bytes[3] != 0x50 || bytes[5] != 0xFF)
+                return false;
+
+            switch (bytes[4])
+            {
+                case 0x02: mode = ECameraFocusMode.Auto; return true;
+                case 0x03: mode = ECameraFocusMode.Manual; return true;
+                case 0x04: mode = ECameraFocusMode.OnePush; return true;
+                default: return false;
+            }
+        }
 
         #endregion
 
@@ -127,6 +266,8 @@ namespace PTZPadController.DataAccessLayer
 
         public void Connect()
         {
+            lock (m_InquiryLock)
+                m_PendingPositionInquiries.Clear();
             m_SocketClient.Connect();
         }
 
@@ -139,18 +280,36 @@ namespace PTZPadController.DataAccessLayer
         #region Send
         /// <summary>
         /// Sends a VISCA command (from 0x81 to 0xFF) behind the 2-byte header of the camera: 0x00 and the frame length.
-        /// Nothing is sent when the camera is not connected. The socket logs the bytes at the Debug level.
+        /// Nothing is sent when the camera is not connected (returns false). The socket logs the bytes at the Debug level.
         /// </summary>
-        private void Send(params byte[] command)
+        private bool Send(params byte[] command)
         {
             if (m_SocketClient == null || !m_SocketClient.Connected)
-                return;
+                return false;
 
             var frame = new byte[command.Length + 2];
             frame[0] = 0x00;
             frame[1] = (byte)frame.Length;
             command.CopyTo(frame, 2);
-            m_SocketClient.SendData(frame);
+            // The pad thread, the UI thread and the zoom position tracking send to the same socket.
+            lock (m_SendLock)
+                m_SocketClient.SendData(frame);
+            return true;
+        }
+
+        private readonly object m_SendLock = new object();
+
+        /// <summary>Sends a position inquiry and remembers it, in the order of the socket, to read its answer.</summary>
+        private void SendPositionInquiry(PositionInquiry kind, byte item)
+        {
+            lock (m_SendLock)
+            {
+                if (m_SocketClient == null || !m_SocketClient.Connected)
+                    return;
+                lock (m_InquiryLock)
+                    m_PendingPositionInquiries.Enqueue((kind, DateTime.UtcNow));
+                Send(0x81, 0x09, 0x04, item, 0xFF);
+            }
         }
         #endregion
 
@@ -270,27 +429,50 @@ namespace PTZPadController.DataAccessLayer
             PTZLogger.Log.Info("ZoomWide({0}) -> {1}", zoomSpeed, speed);
             Zoom(speed);
         }
+
+        /// <summary>Asks the zoom position: the answer updates <see cref="ZoomPosition"/>.</summary>
+        public void InquireZoomPosition() => SendPositionInquiry(PositionInquiry.Zoom, 0x47);
         #endregion
 
         #region Focus
-        // Disabled: the focus commands are not sent to the camera.
-        // FocusModeAuto: 81 01 04 38 02 FF, FocusModeManual: 81 01 04 38 03 FF,
-        // FocusModeOnePush: 81 01 04 38 04 FF, FocusOnePushTrigger: 81 01 04 18 01 FF.
-        public void FocusModeAuto()
+        private const byte FocusAuto = 0x02, FocusManual = 0x03, FocusOnePush = 0x04;
+
+        private void SetFocusMode(byte mode, ECameraFocusMode focusMode, [CallerMemberName] string command = "")
         {
+            PTZLogger.Log.Info("{0}()", command);
+            if (Send(0x81, 0x01, 0x04, 0x38, mode, 0xFF))
+                FocusMode = focusMode;
         }
 
-        public void FocusModeManual()
-        {
-        }
+        public void FocusModeAuto() => SetFocusMode(FocusAuto, ECameraFocusMode.Auto);
 
-        public void FocusModeOnePush()
-        {
-        }
+        public void FocusModeManual() => SetFocusMode(FocusManual, ECameraFocusMode.Manual);
+
+        public void FocusModeOnePush() => SetFocusMode(FocusOnePush, ECameraFocusMode.OnePush);
 
         public void FocusOnePushTrigger()
         {
+            PTZLogger.Log.Info("FocusOnePushTrigger()");
+            Send(0x81, 0x01, 0x04, 0x18, 0x01, 0xFF);
         }
+
+        /// <summary>Asks the focus mode: the answer updates <see cref="FocusMode"/>.</summary>
+        public void InquireFocusMode() => Send(0x81, 0x09, 0x04, 0x38, 0xFF);
+
+        /// <summary>
+        /// Focus Direct: 81 01 04 48 0p 0q 0r 0s FF, position pqrs (clamped to 0..FFFFh).
+        /// The camera only applies it in manual focus.
+        /// </summary>
+        public void SetFocusPosition(int position)
+        {
+            int p = Math.Clamp(position, 0, FocusRange.MaxPosition);
+            PTZLogger.Log.Info("SetFocusPosition({0:X4}h)", p);
+            if (Send(0x81, 0x01, 0x04, 0x48, (byte)((p >> 12) & 0x0F), (byte)((p >> 8) & 0x0F), (byte)((p >> 4) & 0x0F), (byte)(p & 0x0F), 0xFF))
+                FocusPosition = p;
+        }
+
+        /// <summary>Asks the focus position: the answer updates <see cref="FocusPosition"/>.</summary>
+        public void InquireFocusPosition() => SendPositionInquiry(PositionInquiry.Focus, 0x48);
         #endregion
 
         #region Memory

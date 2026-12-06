@@ -17,6 +17,14 @@ namespace PTZPadController.BusinessLayer
 
         public short CameraSensitivity { get; set; }
 
+        /// <summary>The program camera is also in preview: the pad and the mouse drive the camera on air.</summary>
+        public bool IsLiveTracking { get; }
+
+        /// <summary>Puts the program camera in preview (true) or another camera (false). On the UI thread.</summary>
+        void SetLiveTracking(bool enabled);
+
+        void ToggleLiveTracking();
+
         public System.Collections.Generic.List<ICameraHandler> Cameras { get; }
 
         void StartUp();
@@ -44,6 +52,13 @@ namespace PTZPadController.BusinessLayer
         public void CameraFocusModeManual();
         public void CameraFocusModeOnePush();
         public void CameraFocusOnePushTrigger();
+        /// <summary>
+        /// Manual focus slider: moves the focus of the preview camera named <paramref name="cameraName"/> to
+        /// <paramref name="percent"/> (0 = Far, 100 = Near), only when it is in manual focus.
+        /// </summary>
+        void CameraFocusPosition(string cameraName, double percent);
+        /// <summary>Focus positions of a camera for Far and Near (configuration, else the defaults).</summary>
+        FocusRange GetCameraFocusRange(string name);
 
 
         void AddCameraHandler(ICameraHandler camHandler);
@@ -61,5 +76,40 @@ namespace PTZPadController.BusinessLayer
         void AddGamePad(IGamePadHandler pad);
         void CameraFocusAutoOnePushSwitchMode();
         ECameraFocusMode GetCameraFocusMode(string name);
+
+        /// <summary>Pads of the configuration (GamePads section).</summary>
+        IReadOnlyList<HIDGamePadModel> GamePads { get; }
+
+        /// <summary>Replaces the commands of a pad and saves the configuration. Returns the new list of the pads.</summary>
+        List<HIDGamePadModel> SaveGamePadMapping(string deviceName, List<MappCommnadModel> commands);
+
+        /// <summary>Speed settings in use (CamSpeed section).</summary>
+        SpeedSettings Speeds { get; }
+
+        /// <summary>Sets and saves the zoom speed of the program camera in live tracking (factor in percent of the sensitivity, lowest speed).</summary>
+        /// <param name="inverseYAxis">Vertical axis of the joystick inverted in this profile; null leaves it as it is.</param>
+        void SaveLiveZoomSpeed(short factorPercent, short min, bool? panTiltZoomCompensation = null, bool? inverseYAxis = null);
+
+        /// <summary>True when the vertical axis of the joystick is inverted now.</summary>
+        bool InverseYAxis { get; }
+
+        /// <summary>Inverts the vertical axis of the joystick, or puts it back, until the next start or profile change.</summary>
+        void ToggleInverseYAxis();
+
+        /// <summary>Name of the profile in use ("Default" for the configuration file).</summary>
+        string ActiveProfile { get; }
+
+        /// <summary>"Default" first, then the profiles of the Profiles folder.</summary>
+        IReadOnlyList<string> Profiles { get; }
+
+        /// <summary>Why a name cannot be the name of a new profile, null when it can.</summary>
+        string CheckNewProfileName(string name);
+
+        /// <summary>Creates a profile with the settings in use (speeds and pad mapping) and switches to it.</summary>
+        void CreateProfile(string name);
+
+        /// <summary>Uses the speeds and the pad mapping of a profile at once.</summary>
+        void SwitchProfile(string name);
+
     }
 }

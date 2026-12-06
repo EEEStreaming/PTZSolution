@@ -22,6 +22,23 @@ namespace PTZPadController.BusinessLayer
 
         public ICameraParserModel Parser { get { return m_CamParser; } }
 
+        public int? ZoomPosition { get { return m_CamParser?.ZoomPosition; } }
+
+        public ECameraFocusMode? FocusMode { get { return m_CamParser?.FocusMode; } }
+
+        public int? FocusPosition { get { return m_CamParser?.FocusPosition; } }
+
+        /// <summary>Interval of the zoom position inquiries while the zoom moves.</summary>
+        public static TimeSpan ZoomInquiryInterval { get; set; } = TimeSpan.FromMilliseconds(250);
+        /// <summary>The zoom keeps moving a little after the stop command.</summary>
+        public static TimeSpan ZoomSettleTime { get; set; } = TimeSpan.FromMilliseconds(500);
+        /// <summary>Time a preset recall may take to reach its zoom position.</summary>
+        public static TimeSpan RecallSettleTime { get; set; } = TimeSpan.FromSeconds(6);
+
+        private readonly object m_ZoomTrackingLock = new object();
+        private DateTime m_ZoomTrackingUntil;
+        private bool m_ZoomTrackingRunning;
+
         #region Constructor/Initialisation/Connection
         public CameraHandler()
         {
@@ -44,7 +61,86 @@ namespace PTZPadController.BusinessLayer
                 PTZLogger.Log.Info("Camera Handler {0} Sleeping for connexion", m_CamParser.CameraName);
                 Thread.Sleep(800);
             }
+            // Several inquiries: a camera busy right after the connection (tally, first commands) may refuse or
+            // miss one. Answers coming in the same network read are all handled now (ViscaFrameReader).
+            TrackZoomPosition(ConnectionInquiryTime);
+            _ = InquireFocusModeUntilKnownAsync();
             return m_CamParser.Connected;
+        }
+
+        /// <summary>Time during which the zoom position is asked after the connection.</summary>
+        public static TimeSpan ConnectionInquiryTime { get; set; } = TimeSpan.FromSeconds(1);
+
+        /// <summary>Asks the focus mode after the connection, a few times until the camera answered.</summary>
+        private async Task InquireFocusModeUntilKnownAsync()
+        {
+            try
+            {
+                for (int i = 0; i < 4 && m_CamParser.FocusMode == null; i++)
+                {
+                    // Not at the same time as the zoom position inquiry.
+                    await Task.Delay(ZoomInquiryInterval + ZoomInquiryInterval / 2).ConfigureAwait(false);
+                    m_CamParser.InquireFocusMode();
+                }
+                // A camera already in manual focus: the slider shows its focus position.
+                await Task.Delay(ZoomInquiryInterval).ConfigureAwait(false);
+                if (m_CamParser.FocusMode == ECameraFocusMode.Manual)
+                    m_CamParser.InquireFocusPosition();
+            }
+            catch (Exception ex)
+            {
+                PTZLogger.Log.Error(ex, "Camera Handler {0} focus mode inquiry failed", CameraName);
+            }
+        }
+        #endregion
+
+        #region Zoom position tracking
+        /// <summary>
+        /// Asks the zoom position to the camera every <see cref="ZoomInquiryInterval"/> while the zoom moves,
+        /// and during <paramref name="settle"/> after this call, then once more. Calls extend the running tracking:
+        /// only one loop runs per camera. The position is used to slow down the pan/tilt when zoomed in.
+        /// </summary>
+        private void TrackZoomPosition(TimeSpan settle)
+        {
+            if (m_CamParser == null)
+                return;
+
+            lock (m_ZoomTrackingLock)
+            {
+                var until = DateTime.UtcNow + settle;
+                if (until > m_ZoomTrackingUntil)
+                    m_ZoomTrackingUntil = until;
+                if (m_ZoomTrackingRunning)
+                    return;
+                m_ZoomTrackingRunning = true;
+            }
+            _ = Task.Run(ZoomTrackingLoopAsync);
+        }
+
+        private async Task ZoomTrackingLoopAsync()
+        {
+            try
+            {
+                while (true)
+                {
+                    m_CamParser.InquireZoomPosition();
+                    lock (m_ZoomTrackingLock)
+                    {
+                        if (!ZoomWorking && DateTime.UtcNow >= m_ZoomTrackingUntil)
+                        {
+                            m_ZoomTrackingRunning = false;
+                            return;
+                        }
+                    }
+                    await Task.Delay(ZoomInquiryInterval).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex)
+            {
+                PTZLogger.Log.Error(ex, "Camera Handler {0} zoom position tracking failed", CameraName);
+                lock (m_ZoomTrackingLock)
+                    m_ZoomTrackingRunning = false;
+            }
         }
         #endregion
 
@@ -66,6 +162,7 @@ namespace PTZPadController.BusinessLayer
             {
                 ZoomWorking = true;
                 zoom(m_CamParser);
+                TrackZoomPosition(ZoomSettleTime);
             }
         }
 
@@ -108,6 +205,7 @@ namespace PTZPadController.BusinessLayer
                 m_CamParser.ZoomStop();
             }
             ZoomWorking = false;
+            TrackZoomPosition(ZoomSettleTime);
         }
 
         public void ZoomTele() => StartZoom(p => p.ZoomTele());
@@ -136,7 +234,10 @@ namespace PTZPadController.BusinessLayer
         {
             //TODO, gerer PanTiltWorking (comment s'arrête ?)
             if (m_CamParser != null)
+            {
                 m_CamParser.CameraMemoryRecall(memory);
+                TrackZoomPosition(RecallSettleTime);
+            }
             //PanTileWorking = true;
         }
 
@@ -151,7 +252,8 @@ namespace PTZPadController.BusinessLayer
             if (m_CamParser != null)
             {
                 m_CamParser.FocusModeAuto();
-                 
+                // Confirms the mode (or corrects it when the camera refused the command).
+                m_CamParser.InquireFocusMode();
             }
         }
 
@@ -160,7 +262,10 @@ namespace PTZPadController.BusinessLayer
             if (m_CamParser != null)
             { 
                 m_CamParser.FocusModeManual();
-                
+                // Confirms the mode (or corrects it when the camera refused the command).
+                m_CamParser.InquireFocusMode();
+                // The focus stays where the auto focus left it: the slider starts from there.
+                m_CamParser.InquireFocusPosition();
             }
         }
 
@@ -169,6 +274,7 @@ namespace PTZPadController.BusinessLayer
             if (m_CamParser != null)
             {
                 m_CamParser.FocusModeOnePush();
+                m_CamParser.InquireFocusMode();
             }
         }
 
@@ -177,6 +283,61 @@ namespace PTZPadController.BusinessLayer
             if (m_CamParser != null)
             {
                 m_CamParser.FocusOnePushTrigger();
+            }
+        }
+
+        /// <summary>Shortest time between two Focus Direct commands while the slider is dragged.</summary>
+        public static TimeSpan FocusPositionInterval { get; set; } = TimeSpan.FromMilliseconds(80);
+
+        private readonly object m_FocusPositionLock = new object();
+        private int? m_PendingFocusPosition;
+        private bool m_FocusPositionSending;
+
+        /// <summary>
+        /// Moves the focus to a position. Dragging the slider gives many positions: one is sent at most every
+        /// <see cref="FocusPositionInterval"/>, always the last one, so the camera is not flooded and ends on the
+        /// position where the slider was released.
+        /// </summary>
+        public void SetFocusPosition(int position)
+        {
+            if (m_CamParser == null)
+                return;
+            lock (m_FocusPositionLock)
+            {
+                m_PendingFocusPosition = position;
+                if (m_FocusPositionSending)
+                    return;
+                m_FocusPositionSending = true;
+            }
+            _ = Task.Run(FocusPositionLoopAsync);
+        }
+
+        private async Task FocusPositionLoopAsync()
+        {
+            try
+            {
+                while (true)
+                {
+                    int position;
+                    lock (m_FocusPositionLock)
+                    {
+                        if (m_PendingFocusPosition == null)
+                        {
+                            m_FocusPositionSending = false;
+                            return;
+                        }
+                        position = m_PendingFocusPosition.Value;
+                        m_PendingFocusPosition = null;
+                    }
+                    m_CamParser.SetFocusPosition(position);
+                    await Task.Delay(FocusPositionInterval).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex)
+            {
+                PTZLogger.Log.Error(ex, "Camera Handler {0} focus position failed", CameraName);
+                lock (m_FocusPositionLock)
+                    m_FocusPositionSending = false;
             }
         }
 

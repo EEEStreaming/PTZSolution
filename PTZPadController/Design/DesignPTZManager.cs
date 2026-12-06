@@ -18,7 +18,13 @@ namespace PTZPadController.Design
         public ICameraHandler CameraProgram { get; set; }
 
         public List<ICameraHandler> Cameras { get; set; }
-        public short CameraSensitivity { get => throw new NotImplementedException(); set => throw new NotImplementedException(); }
+        public short CameraSensitivity { get; set; } = 3;
+
+        public bool IsLiveTracking { get; set; }
+
+        public void SetLiveTracking(bool enabled) => IsLiveTracking = enabled;
+
+        public void ToggleLiveTracking() => IsLiveTracking = !IsLiveTracking;
 
         public void AddCameraHandler(ICameraHandler camHandler)
         {
@@ -105,6 +111,12 @@ namespace PTZPadController.Design
         {
         }
 
+        public void CameraFocusPosition(string cameraName, double percent)
+        {
+        }
+
+        public FocusRange GetCameraFocusRange(string name) => FocusRange.Default;
+
         public void CameraGetFocusMode()
         {
             throw new NotImplementedException();
@@ -179,5 +191,28 @@ namespace PTZPadController.Design
         {
             throw new NotImplementedException();
         }
+
+        public IReadOnlyList<HIDGamePadModel> GamePads { get; } = new List<HIDGamePadModel>();
+
+        public List<HIDGamePadModel> SaveGamePadMapping(string deviceName, List<MappCommnadModel> commands) => new List<HIDGamePadModel>();
+
+        public SpeedSettings Speeds { get; } = new SpeedSettings();
+
+        public void SaveLiveZoomSpeed(short factorPercent, short min, bool? panTiltZoomCompensation = null, bool? inverseYAxis = null) { }
+
+        public bool InverseYAxis => false;
+
+        public void ToggleInverseYAxis() { }
+
+        public string ActiveProfile => ProfileStore.DefaultName;
+
+        public IReadOnlyList<string> Profiles { get; } = new List<string> { ProfileStore.DefaultName };
+
+        public string CheckNewProfileName(string name) => null;
+
+        public void CreateProfile(string name) { }
+
+        public void SwitchProfile(string name) { }
+
     }
 }

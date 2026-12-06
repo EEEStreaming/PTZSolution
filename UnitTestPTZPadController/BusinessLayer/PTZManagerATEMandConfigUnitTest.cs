@@ -176,6 +176,8 @@ namespace UnitTestPTZPadController.BusinessLayer
 
         public bool ZoomWorking { get; internal set; }
 
+        public int? ZoomPosition => null;
+
         public CameraConnexionModel Configuration { get; internal set; }
 
         public MockTallyStatus TallyStatus { get; internal set; }
@@ -309,10 +311,9 @@ namespace UnitTestPTZPadController.BusinessLayer
             throw new NotImplementedException();
         }
         
-        public ECameraFocusMode FocusMode()
-        {
-            return ECameraFocusMode.OnePush;
-        }
+        public ECameraFocusMode? FocusMode => ECameraFocusMode.OnePush;
+        public int? FocusPosition => null;
+        public void SetFocusPosition(int position) { }
 
 
         void ICameraHandler.ZoomTele(short zoomSpeed)

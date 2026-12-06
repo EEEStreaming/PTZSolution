@@ -96,6 +96,40 @@ namespace UnitTestPTZPadController.Simulation
         }
 
         [Test]
+        public void ZoomPositionIsTrackedFromTheCamera()
+        {
+            m_Manager.StartUp();
+            var preview = m_Manager.CameraPreview;
+            WaitFor(() => preview.ZoomPosition == 0, "zoom position asked at the connection");
+
+            m_Manager.CameraZoomTele(10);
+            WaitFor(() => Camera(0).IsMoving, "preview camera zooms");
+            m_Studio.Advance(1.0);
+            m_Manager.CameraZoomStop();
+
+            int expected = (int)Math.Round(Camera(0).Zoom * ViscaCommandDecoder.ZoomPositionMax);
+            Assert.Greater(expected, 0);
+            WaitFor(() => preview.ZoomPosition == expected, "zoom position answered after the stop");
+        }
+
+        [Test]
+        public void FocusModeIsSentAndAnsweredByTheCamera()
+        {
+            m_Manager.StartUp();
+            var preview = m_Manager.CameraPreview;
+            WaitFor(() => preview.FocusMode == ECameraFocusMode.Auto, "focus mode asked at the connection");
+
+            m_Manager.CameraFocusModeOnePush();
+            WaitFor(() => Camera(0).FocusMode == VirtualFocusMode.OnePush, "virtual camera in one push mode");
+            Assert.AreEqual(ECameraFocusMode.OnePush, preview.FocusMode);
+
+            m_Studio.Rigs[0].Camera.SetFocusMode(VirtualFocusMode.Manual); // changed on the camera itself
+            m_Manager.CameraFocusModeManual();
+            m_Manager.CameraFocusModeAuto();
+            WaitFor(() => Camera(0).FocusMode == VirtualFocusMode.Auto && preview.FocusMode == ECameraFocusMode.Auto, "back to auto");
+        }
+
+        [Test]
         public void CutOnTheVirtualAtemUpdatesManagerAndTally()
         {
             m_Manager.StartUp();

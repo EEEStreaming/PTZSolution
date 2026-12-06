@@ -26,7 +26,7 @@
                         <Style TargetType="Path">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding Path=Pad.Status}" Value="{x:Static vm:PadStatusEnum.ConnectedDown}">
-                                    <Setter Property="Fill" Value="#FF087C34"/>
+                                    <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}"/>
                                     <Setter Property="RenderTransform">
                                         <Setter.Value>
                                             <RotateTransform Angle="180"/>
@@ -34,7 +34,7 @@
                                     </Setter>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Path=Pad.Status}" Value="{x:Static vm:PadStatusEnum.ConnectedUp}">
-                                    <Setter Property="Fill" Value="#FF087C34"/>
+                                    <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}"/>
                                     <Setter Property="RenderTransform">
                                         <Setter.Value>
                                             <RotateTransform Angle="0"/>
@@ -42,7 +42,7 @@
                                     </Setter>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Path=Pad.Status}" Value="{x:Static vm:PadStatusEnum.DisconnectedDown}">
-                                    <Setter Property="Fill" Value="#FF840606"/>
+                                    <Setter Property="Fill" Value="{DynamicResource SystemFillColorCriticalBrush}"/>
                                     <Setter Property="RenderTransform">
                                         <Setter.Value>
                                             <RotateTransform Angle="180"/>
@@ -50,7 +50,7 @@
                                     </Setter>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Path=Pad.Status}" Value="{x:Static vm:PadStatusEnum.DisconnectedUp}">
-                                    <Setter Property="Fill" Value="#FF840606"/>
+                                    <Setter Property="Fill" Value="{DynamicResource SystemFillColorCriticalBrush}"/>
                                     <Setter Property="RenderTransform">
                                         <Setter.Value>
                                             <RotateTransform Angle="0"/>

@@ -19,6 +19,10 @@ namespace PTZPadController.Messages
         public const string GamePadConnected = "GamePadConnected"; //
 
         public const string InverseYAxis = "InverseYAxis";
+        public const string CameraSensitivityChanged = "CameraSensitivityChanged"; // with the new sensitivity (short)
+        public const string LiveTrackingChanged = "LiveTrackingChanged"; // with true when the program camera is also in preview
+        public const string ProfileChanged = "ProfileChanged"; // the user profile in use changed (IPTZManager.ActiveProfile)
+
     }
 
     public enum CameraStatusEnum

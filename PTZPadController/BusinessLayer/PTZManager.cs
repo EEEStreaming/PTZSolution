@@ -35,6 +35,12 @@ namespace PTZPadController.BusinessLayer
         private bool m_IsStarted;
         private IGamePadHandler m_PadHandler;
 
+        // User profiles: speeds and pad mapping. "Default" is the configuration file.
+        private ProfileStore m_Profiles;
+        private string m_ProfileName = ProfileStore.DefaultName;
+        // Replaced as a whole when saved or switched while the HID thread reads it.
+        private volatile ProfileModel m_Profile = new ProfileModel();
+
         private Object _PresetState;
         private PresetStatusEnum _PresetStatus;
         private CancellationTokenSource _PresetCancellationToken;
@@ -43,6 +49,8 @@ namespace PTZPadController.BusinessLayer
         private ZoomCommand m_LastZoom;
 
         private short m_CameraSensitivity;
+        // Replaced as a whole from the settings window while the HID thread reads it.
+        private volatile SpeedSettings m_SpeedSettings = new SpeedSettings();
 
         // Serializes the pad commands (HID thread) and the ATEM source changes (UI thread):
         // CameraPreview/CameraProgram and the moving state of the cameras must not change in the middle of a command.
@@ -55,12 +63,26 @@ namespace PTZPadController.BusinessLayer
 
         public List<ICameraHandler> Cameras { get { return m_CameraList; } }
 
+        /// <summary>
+        /// Speed (0..10) of the program camera in live tracking, set by the pad or by the slider of the window.
+        /// A change is notified with <see cref="NotificationSource.CameraSensitivityChanged"/>; the same value is ignored
+        /// (the pad sends it again for each small move of its slider).
+        /// </summary>
         public short CameraSensitivity
         {
             get => m_CameraSensitivity; set
             {
+                short clamped = Math.Clamp(value, (short)0, SpeedSettings.MaxSpeed);
+                bool changed;
                 lock (m_CameraLock)
-                    SetCameraSensitivity(value);
+                {
+                    changed = clamped != m_CameraSensitivity;
+                    if (changed)
+                        SetCameraSensitivity(clamped);
+                }
+                // Outside of the lock: the receivers run synchronously.
+                if (changed)
+                    Messenger.Default.Send(new NotificationMessage<short>(clamped, NotificationSource.CameraSensitivityChanged));
             }
         }
 
@@ -153,6 +175,9 @@ namespace PTZPadController.BusinessLayer
                 m_Initialized = true;
                 m_Configuration = cfg;
                 m_ConfigurationFile = configurationFile;
+                m_Profiles = new ProfileStore(configurationFile);
+                LoadProfile(m_Profiles.ReadActive());
+                PTZLogger.Log.Info("Profile {0} in use", m_ProfileName);
 
                 m_CameraNameList = new List<string>();
 
@@ -181,7 +206,12 @@ namespace PTZPadController.BusinessLayer
         public void AddGamePad(IGamePadHandler pad)
         {
             if (!m_IsStarted)
+            {
                 m_PadHandler = pad;
+                // The pad starts with the speeds and the mapping of the active profile.
+                if (m_Initialized)
+                    pad?.ApplyProfile(m_Profile.CamSpeed, m_Profile.GamePads);
+            }
         }
 
         public void ShutDown()
@@ -246,8 +276,66 @@ namespace PTZPadController.BusinessLayer
                     else if (msg.Notification == NotificationSource.PreviewSourceChanged)
                         AtemPreviewSourceChange(msg.Sender, msg.Content);
                 }
+                NotifyLiveTracking();
             }
         }
+
+        #region Live tracking
+        private bool m_LastLiveTracking;
+
+        /// <summary>Live tracking: the program camera is also in preview, so the pad and the mouse drive the camera on air.</summary>
+        public bool IsLiveTracking
+        {
+            get
+            {
+                lock (m_CameraLock)
+                    return CameraProgram != null && CameraPreview == CameraProgram;
+            }
+        }
+
+        /// <summary>
+        /// Enters live tracking by putting the program camera in preview, or leaves it by putting another camera in preview.
+        /// Talks to the ATEM: call it on the UI thread.
+        /// </summary>
+        public void SetLiveTracking(bool enabled)
+        {
+            if (!m_IsStarted || m_AtemHandler == null)
+                return;
+
+            ICameraHandler program;
+            bool live;
+            lock (m_CameraLock)
+            {
+                program = CameraProgram;
+                live = program != null && CameraPreview == program;
+            }
+            if (program == null || live == enabled)
+                return;
+
+            if (enabled)
+                m_AtemHandler.SetPreviewSource(program.CameraName);
+            else if (m_CameraNameList.Count >= 3)
+                m_AtemHandler.NextSwitcherPreview(m_CameraNameList);
+            else
+            {
+                var other = m_CameraList.FirstOrDefault(c => c != program);
+                if (other != null)
+                    m_AtemHandler.SetPreviewSource(other.CameraName);
+            }
+        }
+
+        public void ToggleLiveTracking() => SetLiveTracking(!IsLiveTracking);
+
+        /// <summary>Sends <see cref="NotificationSource.LiveTrackingChanged"/> when live tracking starts or stops.</summary>
+        private void NotifyLiveTracking()
+        {
+            bool live = IsLiveTracking;
+            if (live == m_LastLiveTracking)
+                return;
+            m_LastLiveTracking = live;
+            Messenger.Default.Send(new NotificationMessage<bool>(live, NotificationSource.LiveTrackingChanged));
+        }
+        #endregion
 
         #region Configuration settings
         public void UpdatePresetConfiguration(PresetEventArgs obj)
@@ -320,6 +408,161 @@ namespace PTZPadController.BusinessLayer
                 return m_Configuration.WindowsPosition[winClassName];
             }
             return null;
+        }
+
+        /// <summary>Pads of the active profile (GamePads section).</summary>
+        public IReadOnlyList<HIDGamePadModel> GamePads => m_Profile.GamePads;
+
+        /// <summary>
+        /// Replaces the commands of the pad <paramref name="deviceName"/> (added when it is not configured yet)
+        /// and saves the active profile. Returns the new list of the pads, for the HID parser.
+        /// </summary>
+        public List<HIDGamePadModel> SaveGamePadMapping(string deviceName, List<MappCommnadModel> commands)
+        {
+            if (string.IsNullOrEmpty(deviceName))
+                throw new ArgumentException("No pad name", nameof(deviceName));
+
+            // A new list and a new pad: the HID thread may read the old ones at the same time.
+            var pads = new List<HIDGamePadModel>(m_Profile.GamePads);
+            var pad = new HIDGamePadModel { HidDeviceName = deviceName, MappedCommands = commands ?? new List<MappCommnadModel>() };
+            int index = pads.FindIndex(p => p.HidDeviceName == deviceName);
+            if (index >= 0)
+                pads[index] = pad;
+            else
+                pads.Add(pad);
+            m_Profile = new ProfileModel { CamSpeed = m_Profile.CamSpeed, GamePads = pads };
+            SaveProfile();
+            PTZLogger.Log.Info("Pad mapping of '{0}' saved in the profile {1}: {2} commands", deviceName, m_ProfileName, pad.MappedCommands.Count);
+            return pads;
+        }
+
+        /// <summary>Speed settings in use (CamSpeed section of the active profile).</summary>
+        public SpeedSettings Speeds => m_SpeedSettings;
+
+        /// <summary>
+        /// Zoom speed of the program camera in live tracking: sensitivity x <paramref name="factorPercent"/> / 100,
+        /// at least <paramref name="min"/>. Used at once and saved in the active profile.
+        /// </summary>
+        /// <param name="panTiltZoomCompensation">Adaptive zoom on or off; null leaves it as it is.</param>
+        /// <param name="inverseYAxis">
+        /// Vertical axis of the joystick inverted in this profile; null leaves it as it is. Used at once when it
+        /// changes; otherwise a direction chosen with the pad button or the pad icon stays.
+        /// </param>
+        public void SaveLiveZoomSpeed(short factorPercent, short min, bool? panTiltZoomCompensation = null, bool? inverseYAxis = null)
+        {
+            bool inverseChanged = inverseYAxis.HasValue && inverseYAxis.Value != (m_SpeedSettings?.InverseYAxis ?? false);
+            var camSpeed = new Dictionary<string, short>(m_Profile.CamSpeed);
+            camSpeed[SpeedSettings.LiveZoomFactorPercentKey] = Math.Max((short)0, factorPercent);
+            camSpeed[SpeedSettings.LiveZoomMinKey] = Math.Clamp(min, (short)0, SpeedSettings.MaxSpeed);
+            if (panTiltZoomCompensation.HasValue)
+                camSpeed[SpeedSettings.PanTiltZoomCompensationKey] = (short)(panTiltZoomCompensation.Value ? 1 : 0);
+            if (inverseYAxis.HasValue)
+                camSpeed[SpeedSettings.InverseYAxisKey] = (short)(inverseYAxis.Value ? 1 : 0);
+            m_Profile = new ProfileModel { CamSpeed = camSpeed, GamePads = m_Profile.GamePads };
+            m_SpeedSettings = SpeedSettings.FromConfiguration(camSpeed);
+            SaveProfile();
+            if (inverseChanged)
+                m_PadHandler?.SetInverseY(inverseYAxis.Value);
+            PTZLogger.Log.Info("Live zoom speed saved in the profile {0}: factor {1}%, min {2}, adaptive zoom {3}, vertical axis inverted {4}", m_ProfileName, m_SpeedSettings.LiveZoomFactorPercent, m_SpeedSettings.LiveZoomMin, m_SpeedSettings.PanTiltZoomCompensation, m_SpeedSettings.InverseYAxis);
+        }
+
+        /// <summary>True when the vertical axis of the joystick is inverted now.</summary>
+        public bool InverseYAxis => m_PadHandler?.InverseY ?? m_SpeedSettings?.InverseYAxis ?? false;
+
+        /// <summary>Inverts the vertical axis of the joystick, or puts it back, until the next start or profile change.</summary>
+        public void ToggleInverseYAxis()
+        {
+            if (m_PadHandler == null)
+                return;
+            m_PadHandler.ToggleInverseY();
+            PTZLogger.Log.Info("Vertical axis of the joystick inverted from the interface: {0}", m_PadHandler.InverseY);
+        }
+        #endregion
+
+        #region User profiles
+        /// <summary>Name of the profile in use ("Default" for the configuration file).</summary>
+        public string ActiveProfile => m_ProfileName;
+
+        /// <summary>"Default" first, then the profiles of the Profiles folder.</summary>
+        public IReadOnlyList<string> Profiles => m_Profiles?.Names ?? new List<string> { ProfileStore.DefaultName };
+
+        /// <summary>Why <paramref name="name"/> cannot be the name of a new profile, null when it can.</summary>
+        public string CheckNewProfileName(string name) => m_Profiles == null ? "No configuration loaded." : m_Profiles.CheckNewName(name);
+
+        /// <summary>Creates a profile with the settings in use (speeds and pad mapping) and switches to it.</summary>
+        public void CreateProfile(string name)
+        {
+            string error = CheckNewProfileName(name);
+            if (error != null)
+                throw new ArgumentException(error, nameof(name));
+            m_Profiles.Save(name, new ProfileModel
+            {
+                CamSpeed = new Dictionary<string, short>(m_Profile.CamSpeed),
+                GamePads = new List<HIDGamePadModel>(m_Profile.GamePads)
+            });
+            PTZLogger.Log.Info("Profile {0} created from the profile {1}", name, m_ProfileName);
+            SwitchProfile(name);
+        }
+
+        /// <summary>
+        /// Uses the speeds and the pad mapping of the profile <paramref name="name"/> at once, and remembers it for
+        /// the next start. The cameras are stopped first: the pad controls may send other commands now.
+        /// </summary>
+        public void SwitchProfile(string name)
+        {
+            if (m_Profiles == null || !m_Profiles.Exists(name))
+                throw new ArgumentException($"No profile \"{name}\"", nameof(name));
+            name = m_Profiles.Names.First(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+
+            CameraPanTiltStop();
+            CameraZoomStop();
+            LoadProfile(name);
+            m_Profiles.WriteActive(name);
+            m_PadHandler?.ApplyProfile(m_Profile.CamSpeed, m_Profile.GamePads);
+            PTZLogger.Log.Info("Profile {0} in use", name);
+            Messenger.Default.Send(new NotificationMessage<IPTZManager>(this, NotificationSource.ProfileChanged));
+        }
+
+        /// <summary>
+        /// Reads the settings of a profile. A key missing from a profile takes its value in the configuration
+        /// file: the pad handler needs every speed of the CamSpeed section.
+        /// </summary>
+        private void LoadProfile(string name)
+        {
+            var camSpeed = new Dictionary<string, short>(m_Configuration.CamSpeed ?? new Dictionary<string, short>());
+            var pads = m_Configuration.GamePads ?? new List<HIDGamePadModel>();
+            if (!ProfileStore.IsDefault(name))
+            {
+                try
+                {
+                    var profile = m_Profiles.Load(name);
+                    foreach (var speed in profile.CamSpeed ?? new Dictionary<string, short>())
+                        camSpeed[speed.Key] = speed.Value;
+                    if (profile.GamePads != null)
+                        pads = profile.GamePads;
+                }
+                catch (Exception ex)
+                {
+                    PTZLogger.Log.Error(ex, "Unable to read the profile {0}: the default settings are used", name);
+                    name = ProfileStore.DefaultName;
+                }
+            }
+            m_ProfileName = name;
+            m_Profile = new ProfileModel { CamSpeed = camSpeed, GamePads = new List<HIDGamePadModel>(pads) };
+            m_SpeedSettings = SpeedSettings.FromConfiguration(camSpeed);
+        }
+
+        /// <summary>Saves the active profile: in the configuration file for "Default", else in its own file.</summary>
+        private void SaveProfile()
+        {
+            if (ProfileStore.IsDefault(m_ProfileName))
+            {
+                m_Configuration.CamSpeed = m_Profile.CamSpeed;
+                m_Configuration.GamePads = m_Profile.GamePads;
+                ConfigurationFileParser.SaveConfiguration(m_Configuration, m_ConfigurationFile);
+            }
+            else
+                m_Profiles.Save(m_ProfileName, m_Profile);
         }
         #endregion
 
@@ -500,6 +743,7 @@ namespace PTZPadController.BusinessLayer
                     };
                     Messenger.Default.Send(new NotificationMessage<CameraStatusMessageArgs>(args, NotificationSource.CameraStatusChanged));
                 }
+                NotifyLiveTracking();
             }
 
 
@@ -596,7 +840,8 @@ namespace PTZPadController.BusinessLayer
             => ZoomPreview((cam, speed) => cam.ZoomTele(speed), zoomSpeed, ZoomCommand.ZoomTele);
 
         /// <summary>
-        /// Sends a pan/tilt move to the preview camera (at the sensitivity speed when it is also on air).
+        /// Sends a pan/tilt move to the preview camera (at the sensitivity speed when it is also on air),
+        /// slowed down when the camera is zoomed in (<see cref="SpeedSettings.CompensatePanTiltSpeed"/>).
         /// Runs under <see cref="m_CameraLock"/>: the pad thread must not send a move to a camera that an ATEM
         /// switch, handled on the UI thread, has just stopped. Otherwise that camera keeps moving on air.
         /// </summary>
@@ -607,13 +852,17 @@ namespace PTZPadController.BusinessLayer
                 var preview = CameraPreview;
                 if (m_IsStarted && preview != null)
                 {
-                    move(preview, preview == CameraProgram ? m_CameraSensitivity : moveSpeed);
+                    short speed = preview == CameraProgram ? m_CameraSensitivity : moveSpeed;
+                    move(preview, m_SpeedSettings.CompensatePanTiltSpeed(speed, preview.ZoomPosition));
                     m_LastPanTilte = command;
                 }
             }
         }
 
-        /// <summary>Same as <see cref="PanTiltPreview"/> for the zoom.</summary>
+        /// <summary>
+        /// Same as <see cref="PanTiltPreview"/> for the zoom. On air, the speed comes from the sensitivity
+        /// through the live zoom settings (<see cref="SpeedSettings.LiveZoomSpeed"/>).
+        /// </summary>
         private void ZoomPreview(Action<ICameraHandler, short> zoom, short zoomSpeed, ZoomCommand command)
         {
             lock (m_CameraLock)
@@ -621,7 +870,7 @@ namespace PTZPadController.BusinessLayer
                 var preview = CameraPreview;
                 if (m_IsStarted && preview != null)
                 {
-                    zoom(preview, preview == CameraProgram ? m_CameraSensitivity : zoomSpeed);
+                    zoom(preview, preview == CameraProgram ? m_SpeedSettings.LiveZoomSpeed(m_CameraSensitivity) : zoomSpeed);
                     m_LastZoom = command;
                 }
             }
@@ -747,82 +996,83 @@ namespace PTZPadController.BusinessLayer
                 CameraPreview.CameraMemorySet((short)preset);
         }
 
-        public void CameraFocusModeAuto()
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                CameraPreview.FocusModeAuto();
-                UpdateCameraPreviewFocusModeConfiguration(ECameraFocusMode.Auto);
-                CameraFocusModeMessageArgs args = new CameraFocusModeMessageArgs();
-                args.Focus = ECameraFocusMode.Auto;
-                args.CameraName = CameraPreview.CameraName;
-                Messenger.Default.Send(new NotificationMessage<CameraFocusModeMessageArgs>(args, NotificationSource.CameraFocusModeChanged));
-            }
-        }
-        public void CameraFocusModeManual()
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                CameraPreview.FocusModeManual();
-                UpdateCameraPreviewFocusModeConfiguration(ECameraFocusMode.Manual);
-                CameraFocusModeMessageArgs args = new CameraFocusModeMessageArgs();
-                args.Focus = ECameraFocusMode.Manual;
-                args.CameraName = CameraPreview.CameraName;
-                Messenger.Default.Send(new NotificationMessage<CameraFocusModeMessageArgs>(args, NotificationSource.CameraFocusModeChanged));
-            }
-        }
+        #region Focus
+        public void CameraFocusModeAuto() => SetPreviewFocusMode(_ => ECameraFocusMode.Auto);
 
-        public void CameraFocusModeOnePush()
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                CameraPreview.FocusModeOnePush();
-                UpdateCameraPreviewFocusModeConfiguration(ECameraFocusMode.OnePush);
-                CameraFocusModeMessageArgs args = new CameraFocusModeMessageArgs();
-                args.Focus = ECameraFocusMode.OnePush;
-                args.CameraName = CameraPreview.CameraName;
-                Messenger.Default.Send(new NotificationMessage<CameraFocusModeMessageArgs>(args, NotificationSource.CameraFocusModeChanged));
-            }
-        }
+        public void CameraFocusModeManual() => SetPreviewFocusMode(_ => ECameraFocusMode.Manual);
+
+        public void CameraFocusModeOnePush() => SetPreviewFocusMode(_ => ECameraFocusMode.OnePush);
+
+        /// <summary>Auto -> one push, anything else -> auto.</summary>
         public void CameraFocusAutoOnePushSwitchMode()
-        {
-            if (m_IsStarted && CameraPreview != null)
-            {
-                var camcfg = m_Configuration.Cameras.FirstOrDefault(x => x.CameraName == CameraPreview.CameraName);
-                if (camcfg != null)
-                {
-                    ECameraFocusMode newFocusMode;
-                    if (camcfg.FocusMode == ECameraFocusMode.Auto)
-                    {
-                        CameraPreview.FocusModeOnePush();
-                        newFocusMode = ECameraFocusMode.OnePush;
-                    }
-                    else
-                    {
-                        CameraPreview.FocusModeAuto();
-                        newFocusMode = ECameraFocusMode.Auto;
-                    }
-                    UpdateCameraPreviewFocusModeConfiguration(newFocusMode);
-                    CameraFocusModeMessageArgs args = new CameraFocusModeMessageArgs();
-                    args.Focus = newFocusMode;
-                    args.CameraName = CameraPreview.CameraName;
-                    Messenger.Default.Send(new NotificationMessage<CameraFocusModeMessageArgs>(args, NotificationSource.CameraFocusModeChanged));
-                }
-            }
-        }
+            => SetPreviewFocusMode(current => current == ECameraFocusMode.Auto ? ECameraFocusMode.OnePush : ECameraFocusMode.Auto);
 
+        /// <summary>Triggers the one push focus of the preview camera, only when it is in one push mode.</summary>
         public void CameraFocusOnePushTrigger()
         {
-            if (m_IsStarted && CameraPreview != null)
+            lock (m_CameraLock)
             {
-                var camcfg = m_Configuration.Cameras.FirstOrDefault(x => x.CameraName == CameraPreview.CameraName);
-                if (camcfg != null)
-                {
-                    if (camcfg.FocusMode == ECameraFocusMode.OnePush)
-                        CameraPreview.FocusOnePushTrigger();
-                }
+                var preview = CameraPreview;
+                if (m_IsStarted && preview != null && CurrentFocusMode(preview) == ECameraFocusMode.OnePush)
+                    preview.FocusOnePushTrigger();
             }
         }
+
+        public void CameraFocusPosition(string cameraName, double percent)
+        {
+            var range = GetCameraFocusRange(cameraName);
+            lock (m_CameraLock)
+            {
+                var preview = CameraPreview;
+                if (m_IsStarted && preview != null && preview.CameraName == cameraName
+                    && CurrentFocusMode(preview) == ECameraFocusMode.Manual)
+                    preview.SetFocusPosition(range.ToPosition(percent));
+            }
+        }
+
+        public FocusRange GetCameraFocusRange(string name)
+            => FocusRange.FromConfiguration(m_Configuration?.Cameras.FirstOrDefault(x => x.CameraName == name));
+
+        /// <summary>
+        /// Focus mode of a camera: as answered by the camera when known, else the last mode saved in the configuration.
+        /// </summary>
+        public ECameraFocusMode CurrentFocusMode(ICameraHandler camera)
+            => camera.FocusMode ?? GetCameraFocusMode(camera.CameraName);
+
+        /// <summary>
+        /// Sends the focus mode chosen from the current one to the preview camera, saves it in the configuration
+        /// and notifies the view. The file is written outside of <see cref="m_CameraLock"/>, not to delay the pad.
+        /// </summary>
+        private void SetPreviewFocusMode(Func<ECameraFocusMode, ECameraFocusMode> choose)
+        {
+            ICameraHandler preview;
+            ECameraFocusMode newFocusMode;
+            lock (m_CameraLock)
+            {
+                preview = CameraPreview;
+                if (!m_IsStarted || preview == null)
+                    return;
+
+                newFocusMode = choose(CurrentFocusMode(preview));
+                switch (newFocusMode)
+                {
+                    case ECameraFocusMode.Auto: preview.FocusModeAuto(); break;
+                    case ECameraFocusMode.Manual: preview.FocusModeManual(); break;
+                    case ECameraFocusMode.OnePush: preview.FocusModeOnePush(); break;
+                }
+            }
+
+            var camcfg = m_Configuration.Cameras.FirstOrDefault(x => x.CameraName == preview.CameraName);
+            if (camcfg != null)
+            {
+                camcfg.FocusMode = newFocusMode;
+                ConfigurationFileParser.SaveConfiguration(m_Configuration, m_ConfigurationFile);
+            }
+
+            var args = new CameraFocusModeMessageArgs { Focus = newFocusMode, CameraName = preview.CameraName };
+            Messenger.Default.Send(new NotificationMessage<CameraFocusModeMessageArgs>(args, NotificationSource.CameraFocusModeChanged));
+        }
+        #endregion
 
     }
 }

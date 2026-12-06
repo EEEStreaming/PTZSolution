@@ -145,6 +145,18 @@ namespace UnitTestPTZPadController.Simulation
         }
 
         [Test]
+        public void ZoomPositionInquiryAnswersTheVirtualZoom()
+        {
+            m_Camera.SetPosition(0, 0, 0.5);
+            CollectionAssert.AreEqual(new byte[] { 0x00, 0x09, 0x90, 0x50, 0x02, 0x00, 0x00, 0x00, 0xFF }, Execute(0x81, 0x09, 0x04, 0x47, 0xFF));
+
+            m_Camera.SetPosition(0, 0, 1.0);
+            m_Parser.InquireZoomPosition();
+            m_Parser.CompletionMessage(System.BitConverter.ToString(m_Socket.Replies[m_Socket.Replies.Count - 1]));
+            Assert.AreEqual(ViscaCommandDecoder.ZoomPositionMax, m_Parser.ZoomPosition);
+        }
+
+        [Test]
         public void UnknownCommandAnswersSyntaxError()
         {
             CollectionAssert.AreEqual(ViscaCommandDecoder.SyntaxError, Execute(0x81, 0x01, 0x7F, 0xFF));

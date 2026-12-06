@@ -1,0 +1,98 @@
+﻿<Window x:Class="PTZPadController.PresentationLayer.GamePadSettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Settings" Height="680" Width="480" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Closed="Window_Closed">
+    <DockPanel Margin="10">
+        <StackPanel DockPanel.Dock="Bottom">
+            <TextBlock Text="{Binding Error}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                <Button x:Name="SaveButton" Content="Save" IsDefault="True" MinWidth="90" Padding="8,3" Margin="0,0,8,0" Click="Save_Click"/>
+                <Button Content="Cancel" IsCancel="True" MinWidth="90" Padding="8,3"/>
+            </StackPanel>
+        </StackPanel>
+        <TabControl>
+            <TabItem Header="Gamepads">
+                <DockPanel Margin="0,8,0,0">
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Gamepad" FontWeight="Bold"/>
+                        <ComboBox x:Name="DeviceList" ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}" Margin="0,4,0,6"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,8"
+                                   Text="Press a button or move an axis of the gamepad: its row is highlighted. Then choose the command. A new gamepad appears in the list as soon as one of its buttons is pressed. The gamepad sends no command while this window is open."/>
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                        <CheckBox x:Name="InverseYAxisCheckBox" Content="Invert the vertical axis of the joystick" IsChecked="{Binding InverseYAxis}"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,0"
+                                   Text="Saved in the profile: the joystick starts this way. The pad button and a click on the pad icon of the main window still change it for the moment."/>
+                    </StackPanel>
+                    <DataGrid x:Name="ControlGrid" ItemsSource="{Binding Rows}" AutoGenerateColumns="False" CanUserAddRows="False"
+                              CanUserDeleteRows="False" CanUserSortColumns="False" HeadersVisibility="Column" SelectionMode="Single"
+                              GridLinesVisibility="Horizontal">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsLastUsed}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}"/>
+                                        <Setter Property="FontWeight" Value="Bold"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Control" Binding="{Binding Name}" IsReadOnly="True" Width="Auto" MinWidth="90">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="VerticalAlignment" Value="Center"/>
+                                        <Setter Property="Margin" Value="4,0"/>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                            <DataGridTemplateColumn Header="Value" IsReadOnly="True" Width="70">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <ProgressBar Minimum="0" Maximum="1" Value="{Binding Value, Mode=OneWay}" Height="10" Margin="2,0"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Command" Width="*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <ComboBox ItemsSource="{Binding DataContext.Choices, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                  SelectedItem="{Binding Choice, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  DisplayMemberPath="Label" Margin="1"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Live tracking">
+                <StackPanel Margin="0,8,0,0">
+                    <TextBlock Text="Zoom speed of the program camera" FontWeight="Bold"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,10"
+                               Text="In live tracking the zoom speed follows the speed slider: speed x factor. A factor of 200 % zooms twice as fast as the pan/tilt speed."/>
+                    <DockPanel Margin="0,0,0,4">
+                        <TextBlock DockPanel.Dock="Right" Width="60" TextAlignment="Right" VerticalAlignment="Center"
+                                   Text="{Binding LiveZoomFactorPercent, StringFormat={}{0} %}"/>
+                        <TextBlock Text="Factor" Width="110" VerticalAlignment="Center"/>
+                        <Slider x:Name="LiveZoomFactorSlider" Minimum="0" Maximum="500" TickFrequency="25" IsSnapToTickEnabled="True"
+                                Value="{Binding LiveZoomFactorPercent}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,0,0,4">
+                        <TextBlock DockPanel.Dock="Right" Width="60" TextAlignment="Right" VerticalAlignment="Center"
+                                   Text="{Binding LiveZoomMin}"/>
+                        <TextBlock Text="Lowest speed" Width="110" VerticalAlignment="Center"/>
+                        <Slider x:Name="LiveZoomMinSlider" Minimum="0" Maximum="10" TickFrequency="1" IsSnapToTickEnabled="True"
+                                Value="{Binding LiveZoomMin}" VerticalAlignment="Center"
+                                ToolTip="The zoom never goes slower than this speed, even with the speed slider at its lowest"/>
+                    </DockPanel>
+                    <TextBlock Text="Adaptive zoom" FontWeight="Bold" Margin="0,16,0,0"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,4,0,10"
+                               Text="The pan/tilt slows down when the camera is zoomed in, so that the picture moves at about the same speed whatever the zoom. Applies to the pad and the mouse."/>
+                    <CheckBox x:Name="PanTiltZoomCompensationCheckBox" Content="Slow down the pan/tilt when zoomed in" IsChecked="{Binding PanTiltZoomCompensation}"/>
+                </StackPanel>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

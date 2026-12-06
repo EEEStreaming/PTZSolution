@@ -15,6 +15,9 @@ namespace PTZPadController.Simulation
         public static readonly byte[] SyntaxError = { 0x00, 0x06, 0x90, 0x60, 0x02, 0xFF };
         public static readonly byte[] NotExecutable = { 0x00, 0x06, 0x90, 0x61, 0x41, 0xFF };
 
+        /// <summary>Zoom position answered at full tele (0 at full wide), as the usual VISCA zoom blocks.</summary>
+        public const int ZoomPositionMax = 0x4000;
+
         private const int MinPacketLength = 4;
         private const int MaxPacketLength = 64;
 
@@ -120,6 +123,16 @@ namespace PTZPadController.Simulation
                 return AckCompletion;
             }
 
+            // Focus Direct: 81 01 04 48 0p 0q 0r 0s FF, mapped on the default focus range (Far .. Near)
+            if (c.Length == 9 && c[1] == 0x01 && c[2] == 0x04 && c[3] == 0x48)
+            {
+                if (c[4] > 0x0F || c[5] > 0x0F || c[6] > 0x0F || c[7] > 0x0F)
+                    return SyntaxError;
+                int position = (c[4] << 12) | (c[5] << 8) | (c[6] << 4) | c[7];
+                camera.SetFocusTarget(FocusPositionToDiopters(position));
+                return AckCompletion;
+            }
+
             // One push trigger: 81 01 04 18 01 FF
             if (c.Length == 6 && c[1] == 0x01 && c[2] == 0x04 && c[3] == 0x18 && c[4] == 0x01)
             {
@@ -167,8 +180,44 @@ namespace PTZPadController.Simulation
                 return new byte[] { 0x00, 0x06, 0x90, 0x50, mode, 0xFF };
             }
 
+            // Zoom position inquiry: 81 09 04 47 FF -> 90 50 0p 0q 0r 0s FF
+            if (c.Length == 5 && c[1] == 0x09 && c[2] == 0x04 && c[3] == 0x47)
+            {
+                int position = (int)Math.Round(camera.GetState().Zoom * ZoomPositionMax);
+                return new byte[]
+                {
+                    0x00, 0x09, 0x90, 0x50,
+                    (byte)((position >> 12) & 0x0F), (byte)((position >> 8) & 0x0F), (byte)((position >> 4) & 0x0F), (byte)(position & 0x0F),
+                    0xFF
+                };
+            }
+
+            // Focus position inquiry: 81 09 04 48 FF -> 90 50 0p 0q 0r 0s FF
+            if (c.Length == 5 && c[1] == 0x09 && c[2] == 0x04 && c[3] == 0x48)
+                return PositionAnswer(DioptersToFocusPosition(1.0 / camera.GetState().FocusDistance));
+
             PTZLogger.Log.Warn("Virtual camera {0}: unknown VISCA command {1}", camera.Name, BitConverter.ToString(packet));
             return SyntaxError;
+        }
+
+        private static byte[] PositionAnswer(int position) => new byte[]
+        {
+            0x00, 0x09, 0x90, 0x50,
+            (byte)((position >> 12) & 0x0F), (byte)((position >> 8) & 0x0F), (byte)((position >> 4) & 0x0F), (byte)(position & 0x0F),
+            0xFF
+        };
+
+        /// <summary>Focus position (default range: Far = 100 m, Near = 0.5 m) to diopters, linear in diopters.</summary>
+        public static double FocusPositionToDiopters(int position)
+        {
+            double ratio = FocusRange.Default.ToPercent(position) / 100.0;
+            return VirtualPtzCamera.MinFocusDiopters + ratio * (VirtualPtzCamera.MaxFocusDiopters - VirtualPtzCamera.MinFocusDiopters);
+        }
+
+        public static int DioptersToFocusPosition(double diopters)
+        {
+            double ratio = (diopters - VirtualPtzCamera.MinFocusDiopters) / (VirtualPtzCamera.MaxFocusDiopters - VirtualPtzCamera.MinFocusDiopters);
+            return FocusRange.Default.ToPosition(ratio * 100.0);
         }
     }
 }
